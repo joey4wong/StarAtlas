@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Human } from '@vladmandic/human';
+import { facePolicy } from './face-policy.mjs';
 
 const LIBRARY_PATH = path.resolve('data/library.json');
 const HIGH_CONFIDENCE = 0.62;
@@ -98,6 +99,8 @@ async function main() {
   const items = await listUnindexedImages(shareUrl, lib.photos, MAX_PER_RUN);
   console.log(`Found ${items.length} unindexed images to process.`);
   let processed = 0;
+  let skippedMaleFaces = 0;
+  let uncertainFaces = 0;
 
   for (const item of items) {
     const imgUrl = item.thumbnails?.[0]?.large?.url || item['@content.downloadUrl'];
@@ -113,10 +116,16 @@ async function main() {
 
       const matchedPeople = [];
       for (const face of result.face || []) {
+        const policy = facePolicy(face);
+        if (policy === 'skip') {
+          skippedMaleFaces++;
+          continue;
+        }
         if (!face.embedding) continue;
+        if (policy === 'review') uncertainFaces++;
         let bestId = null;
         let bestScore = 0;
-        for (const [personId, vec] of Object.entries(lib.centroids || {})) {
+        for (const [personId, vec] of Object.entries(policy === 'match' ? lib.centroids || {} : {})) {
           const sim = cosineSimilarity(face.embedding, vec);
           if (sim > bestScore) {
             bestScore = sim;
@@ -132,7 +141,7 @@ async function main() {
             photoId: item.id,
             suggestedPersonId: bestScore >= REVIEW_THRESHOLD ? bestId : null,
             confidence: Number(bestScore.toFixed(2)),
-            label: bestScore >= REVIEW_THRESHOLD ? 'Possible match' : 'Unidentified face',
+            label: policy === 'review' ? 'Gender uncertain' : bestScore >= REVIEW_THRESHOLD ? 'Possible match' : 'Unidentified face',
             embedding: Array.from(face.embedding).map((v) => Number(v.toFixed(4)))
           });
         }
@@ -151,7 +160,7 @@ async function main() {
 
   await fs.mkdir(path.dirname(LIBRARY_PATH), { recursive: true });
   await fs.writeFile(LIBRARY_PATH, JSON.stringify(lib, null, 2));
-  console.log(`Indexed ${processed} new photos. Total: ${Object.keys(lib.photos).length}`);
+  console.log(`Indexed ${processed} new photos. Skipped ${skippedMaleFaces} confidently male faces; held ${uncertainFaces} uncertain faces for review. Total: ${Object.keys(lib.photos).length}`);
 }
 
 main().catch((err) => {

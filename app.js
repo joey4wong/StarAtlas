@@ -351,7 +351,7 @@ function renderReview() {
           <div class="review-preview">
             <img class="review-thumb" src="${photo.thumb}" alt="${photo.name}" />
             <div class="review-info">
-              <div><strong>${item.suggestedPersonId ? 'Possible match' : 'Unidentified face'}</strong></div>
+              <div><strong>${item.label || (item.suggestedPersonId ? 'Possible match' : 'Unidentified face')}</strong></div>
               <div style="color:var(--text-muted)">${photo.name}</div>
               <div style="color:var(--text-muted)">Confidence: ${Math.round((item.confidence || 0) * 100)}%</div>
             </div>
