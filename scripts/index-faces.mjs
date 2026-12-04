@@ -132,7 +132,7 @@ async function main() {
             photoId: item.id,
             suggestedPersonId: bestScore >= REVIEW_THRESHOLD ? bestId : null,
             confidence: Number(bestScore.toFixed(2)),
-            label: bestScore >= REVIEW_THRESHOLD ? '疑似匹配' : '未命名人物',
+            label: bestScore >= REVIEW_THRESHOLD ? 'Possible match' : 'Unidentified face',
             embedding: Array.from(face.embedding).map((v) => Number(v.toFixed(4)))
           });
         }

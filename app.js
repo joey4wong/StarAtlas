@@ -109,7 +109,7 @@ async function fetchOneDriveFolder(shareUrl, onBatch) {
     const res = await fetch(url, {
       headers: { Authorization: `Badger ${tok}`, Prefer: 'autoredeem' }
     });
-    if (!res.ok) throw new Error(`OneDrive API 返回 ${res.status}`);
+    if (!res.ok) throw new Error(`OneDrive API error ${res.status}`);
     const data = await res.json();
     const batch = (data.value || []).filter(
       (item) => item.file && MEDIA_EXT_RE.test(item.name || '')
@@ -173,7 +173,7 @@ async function tryLoadData() {
           $('#unlock-error').classList.add('hidden');
           await hydrateFromOneDrive(cfg.onedriveShareUrl);
         } catch {
-          $('#unlock-error').textContent = '访问密码不正确，请重试。';
+          $('#unlock-error').textContent = 'Incorrect access code. Please try again.';
           $('#unlock-error').classList.remove('hidden');
         }
       };
@@ -188,8 +188,8 @@ async function tryLoadData() {
 
 async function hydrateFromOneDrive(shareUrl) {
   try {
-    $('#mode-pill').textContent = '连接 OneDrive…';
-    $('#photo-grid').innerHTML = '<div class="empty-state"><p>正在读取 OneDrive 照片与视频…</p></div>';
+    $('#mode-pill').textContent = 'Connecting to OneDrive…';
+    $('#photo-grid').innerHTML = '<div class="empty-state"><p>Loading photos and videos from OneDrive…</p></div>';
     const libRes = await fetch('./data/library.json', { cache: 'no-store' }).catch(() => null);
     const lib = libRes && libRes.ok ? await libRes.json() : { people: [], photos: {}, pending: [] };
     state.people = lib.people || [];
@@ -197,7 +197,7 @@ async function hydrateFromOneDrive(shareUrl) {
 
     let firstRendered = false;
     await fetchOneDriveFolder(shareUrl, (itemsSoFar, hasMore) => {
-      $('#mode-pill').textContent = hasMore ? `同步中 (${itemsSoFar.length})…` : `OneDrive · ${itemsSoFar.length}`;
+      $('#mode-pill').textContent = hasMore ? `Syncing (${itemsSoFar.length})…` : `OneDrive · ${itemsSoFar.length}`;
       state.photos = mapOneDriveItems(itemsSoFar, lib);
       if (!firstRendered || !hasMore) {
         firstRendered = true;
@@ -206,8 +206,8 @@ async function hydrateFromOneDrive(shareUrl) {
       }
     });
   } catch (err) {
-    $('#mode-pill').textContent = '读取失败';
-    $('#photo-grid').innerHTML = `<div class="empty-state"><p>OneDrive 读取失败：${err.message}</p></div>`;
+    $('#mode-pill').textContent = 'Load failed';
+    $('#photo-grid').innerHTML = `<div class="empty-state"><p>OneDrive load failed: ${err.message}</p></div>`;
   }
 }
 
@@ -221,14 +221,14 @@ function getFilteredPhotos() {
 }
 
 function createPhotoCard(photo) {
-  const names = photo.people.map(getPersonName).join(' · ') || '待分类';
+  const names = photo.people.map(getPersonName).join(' · ') || 'Unassigned';
   const card = document.createElement('article');
   card.className = 'photo-card';
   card.dataset.photoId = photo.id;
   const mediaHtml = photo.thumb
     ? `<img src="${photo.thumb}" alt="${photo.name}" loading="lazy" />`
     : `<video src="${photo.originalUrl}#t=0.1" muted playsinline preload="metadata" style="width:100%;display:block;"></video>`;
-  const videoBadge = photo.isVideo ? '<span class="video-badge" title="视频">▶</span>' : '';
+  const videoBadge = photo.isVideo ? '<span class="video-badge" title="Video">▶</span>' : '';
   card.innerHTML = `
     ${mediaHtml}
     ${videoBadge}
@@ -246,8 +246,8 @@ function renderGrid(appendOnly = false) {
 
   if (state.filterPersonId) {
     $('#filter-bar').classList.remove('hidden');
-    $('#filter-label').textContent = `明星：${getPersonName(state.filterPersonId)}`;
-    $('#result-count').textContent = `${list.length} 项`;
+    $('#filter-label').textContent = `Person: ${getPersonName(state.filterPersonId)}`;
+    $('#result-count').textContent = `${list.length} items`;
   } else {
     $('#filter-bar').classList.add('hidden');
   }
@@ -267,7 +267,7 @@ function renderGrid(appendOnly = false) {
 function renderPeople() {
   const container = $('#people-grid');
   if (!state.people.length) {
-    container.innerHTML = '<div class="empty-state"><p>还没有明星人物，点击右上角「+ 新建明星」或在照片详情里直接归类。</p></div>';
+    container.innerHTML = '<div class="empty-state"><p>No people yet. Select “Add person” or assign someone from a photo.</p></div>';
     return;
   }
   container.innerHTML = state.people
@@ -278,7 +278,7 @@ function renderPeople() {
         <article class="person-card" data-person-id="${person.id}">
           <img class="person-avatar" src="${cover?.thumb || ''}" alt="${person.name}" />
           <h3 class="person-name">${person.name}</h3>
-          <div class="person-count">${photos.length} 项媒体</div>
+          <div class="person-count">${photos.length} items</div>
         </article>
       `;
     })
@@ -316,17 +316,17 @@ function renderReview() {
           <div class="review-preview">
             <img class="review-thumb" src="${photo.thumb}" alt="${photo.name}" />
             <div class="review-info">
-              <div><strong>${item.label || '未识别人物'}</strong></div>
+              <div><strong>${item.suggestedPersonId ? 'Possible match' : 'Unidentified face'}</strong></div>
               <div style="color:var(--text-muted)">${photo.name}</div>
-              <div style="color:var(--text-muted)">置信度：${Math.round((item.confidence || 0) * 100)}%</div>
+              <div style="color:var(--text-muted)">Confidence: ${Math.round((item.confidence || 0) * 100)}%</div>
             </div>
           </div>
           <div class="review-controls">
             <select class="review-select">
               ${options}
-              <option value="__new__">+ 新建明星…</option>
+              <option value="__new__">+ Add person…</option>
             </select>
-            <button class="btn-primary review-confirm-btn">确认归属</button>
+            <button class="btn-primary review-confirm-btn">Confirm</button>
           </div>
         </article>
       `;
@@ -340,7 +340,7 @@ function renderReview() {
       let targetId = sel.value;
       const overrides = getOverrides();
       if (targetId === '__new__') {
-        const newName = prompt('请输入这位明星的名字：');
+        const newName = prompt('Enter the person’s name:');
         if (!newName || !newName.trim()) return;
         targetId = 'star_' + Date.now();
         const item = state.pending.find((x) => x.id === pid);
@@ -360,7 +360,7 @@ function populateClassifySelect() {
   const sel = $('#classify-select');
   sel.innerHTML =
     state.people.map((p) => `<option value="${p.id}">${p.name}</option>`).join('') +
-    '<option value="__new__">+ 新建明星并归类…</option>';
+    '<option value="__new__">+ Add and assign person…</option>';
 }
 
 function renderLightboxPeople(photo) {
@@ -369,7 +369,7 @@ function renderLightboxPeople(photo) {
     ? photo.people
         .map((pid) => `<button class="person-pill" data-person-id="${pid}">${getPersonName(pid)}</button>`)
         .join('')
-    : '<span style="font-size:12px;color:var(--text-muted)">尚未归类</span>';
+    : '<span style="font-size:12px;color:var(--text-muted)">Unassigned</span>';
 
   peopleBox.querySelectorAll('.person-pill').forEach((pill) => {
     pill.addEventListener('click', () => {
@@ -402,7 +402,7 @@ function openLightbox(photoId) {
   }
 
   $('#lightbox-title').textContent = photo.name;
-  $('#lightbox-meta').textContent = `上传日期：${photo.addedAt || '未知'}`;
+  $('#lightbox-meta').textContent = `Added: ${photo.addedAt || 'Unknown'}`;
   $('#download-original-btn').href = photo.originalUrl || photo.thumb;
 
   renderLightboxPeople(photo);
@@ -475,7 +475,7 @@ function bindEvents() {
   $('#sync-btn').addEventListener('click', () => tryLoadData());
 
   $('#add-star-btn').addEventListener('click', () => {
-    const name = prompt('输入新明星的名字：');
+    const name = prompt('Enter the person’s name:');
     if (!name || !name.trim()) return;
     const overrides = getOverrides();
     const person = { id: 'star_' + Date.now(), name: name.trim(), coverPhotoId: null };
@@ -493,7 +493,7 @@ function bindEvents() {
     const overrides = getOverrides();
 
     if (targetId === '__new__') {
-      const name = prompt('输入新明星的名字：');
+      const name = prompt('Enter the person’s name:');
       if (!name || !name.trim()) return;
       targetId = 'star_' + Date.now();
       const newPerson = { id: targetId, name: name.trim(), coverPhotoId: photo.id };
