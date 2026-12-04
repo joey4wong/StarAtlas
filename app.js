@@ -195,15 +195,22 @@ async function hydrateFromOneDrive(shareUrl) {
     state.people = lib.people || [];
     state.pending = lib.pending || [];
 
-    let firstRendered = false;
     await fetchOneDriveFolder(shareUrl, (itemsSoFar, hasMore) => {
-      $('#mode-pill').textContent = hasMore ? `Syncing (${itemsSoFar.length})…` : `OneDrive · ${itemsSoFar.length}`;
-      state.photos = mapOneDriveItems(itemsSoFar, lib);
-      if (!firstRendered || !hasMore) {
-        firstRendered = true;
-        applyOverrides();
-        renderAll();
+      $('#mode-pill').textContent = hasMore ? `Sorting (${itemsSoFar.length})…` : `OneDrive · ${itemsSoFar.length}`;
+      if (hasMore) {
+        $('#photo-grid').innerHTML = `<div class="empty-state"><p>Loading and sorting ${itemsSoFar.length} items by date added…</p></div>`;
+        return;
       }
+      // OneDrive rejects $orderby=createdDateTime for this shared folder, so
+      // collect every page before displaying any items in a globally correct order.
+      const newestFirst = [...itemsSoFar].sort((a, b) => {
+        const difference = Date.parse(b.createdDateTime || '') - Date.parse(a.createdDateTime || '');
+        return Number.isFinite(difference) && difference !== 0 ? difference : a.id.localeCompare(b.id);
+      });
+      state.photos = mapOneDriveItems(newestFirst, lib);
+      state.renderLimit = 120;
+      applyOverrides();
+      renderAll();
     });
   } catch (err) {
     $('#mode-pill').textContent = 'Load failed';
