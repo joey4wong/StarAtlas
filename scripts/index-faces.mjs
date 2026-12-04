@@ -1,11 +1,12 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { createCanvas, loadImage } from 'canvas';
+import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { Human } from '@vladmandic/human';
 
 const LIBRARY_PATH = path.resolve('data/library.json');
 const HIGH_CONFIDENCE = 0.62;
 const REVIEW_THRESHOLD = 0.48;
+const MAX_PER_RUN = Number(process.env.MAX_PER_RUN || 150);
 
 const BADGER_APP = '5cbed6ac-a083-4e14-b191-b4ba07653de2';
 const OD_API = 'https://my.microsoftpersonalcontent.com/_api/v2.0';
@@ -95,6 +96,7 @@ async function main() {
   let processed = 0;
 
   for (const item of items) {
+    if (processed >= MAX_PER_RUN) break;
     if (lib.photos[item.id]) continue;
     const imgUrl = item.thumbnails?.[0]?.large?.url || item['@content.downloadUrl'];
     if (!imgUrl) continue;

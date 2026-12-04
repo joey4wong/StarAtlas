@@ -51,6 +51,7 @@ const state = {
   density: 'medium',
   search: '',
   filterPersonId: null,
+  renderLimit: 120,
   isDemo: true,
   photos: [],
   people: [],
@@ -298,7 +299,8 @@ function renderGrid() {
   }
 
   $('#grid-empty').classList.toggle('hidden', list.length > 0);
-  grid.innerHTML = list
+  const visible = list.slice(0, state.renderLimit);
+  grid.innerHTML = visible
     .map((photo) => {
       const names = photo.people.map(getPersonName).join(' · ') || '待分类';
       return `
@@ -311,6 +313,22 @@ function renderGrid() {
       `;
     })
     .join('');
+
+  if (list.length > visible.length) {
+    const moreBtn = document.createElement('button');
+    moreBtn.className = 'btn-secondary';
+    moreBtn.style.cssText = 'display:block;margin:24px auto 0;';
+    moreBtn.textContent = `加载更多（已显示 ${visible.length} / ${list.length}）`;
+    moreBtn.onclick = () => {
+      state.renderLimit += 120;
+      renderGrid();
+    };
+    grid.after(moreBtn);
+  }
+  // Remove stale load-more buttons if re-rendered
+  $$('#view-grid > button.btn-secondary').forEach((b, idx, arr) => {
+    if (list.length <= visible.length || idx < arr.length - 1) b.remove();
+  });
 
   grid.querySelectorAll('.photo-card').forEach((card) => {
     card.addEventListener('click', () => openLightbox(card.dataset.photoId));
