@@ -1,13 +1,11 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { Human } from '@vladmandic/human';
 
 const LIBRARY_PATH = path.resolve('data/library.json');
 const HIGH_CONFIDENCE = 0.62;
 const REVIEW_THRESHOLD = 0.48;
-const MAX_PER_RUN = Number(process.env.MAX_PER_RUN || 150);
-
+const MAX_PER_RUN = Number(process.env.MAX_PER_RUN || 80);
 const BADGER_APP = '5cbed6ac-a083-4e14-b191-b4ba07653de2';
 const OD_API = 'https://my.microsoftpersonalcontent.com/_api/v2.0';
 
@@ -31,25 +29,30 @@ async function getBadgerToken() {
   return j.token;
 }
 
-async function listOneDriveImages(shareUrl) {
+async function listUnindexedImages(shareUrl, existingPhotos, limit) {
   const tok = await getBadgerToken();
   const sid = encodeShareUrl(shareUrl);
   let url = `${OD_API}/shares/${sid}/driveItem/children?$top=200&$expand=thumbnails`;
-  const all = [];
-  while (url) {
+  const pendingItems = [];
+  while (url && pendingItems.length < limit) {
     const res = await fetch(url, {
       headers: { Authorization: `Badger ${tok}`, Prefer: 'autoredeem' }
     });
     if (!res.ok) throw new Error(`OneDrive API error ${res.status}`);
     const json = await res.json();
     for (const item of json.value || []) {
-      if (item.file && /\.(jpe?g|png|webp|gif|avif)$/i.test(item.name || '')) {
-        all.push(item);
+      if (
+        item.file &&
+        /\.(jpe?g|png|gif)$/i.test(item.name || '') &&
+        !existingPhotos[item.id]
+      ) {
+        pendingItems.push(item);
+        if (pendingItems.length >= limit) break;
       }
     }
     url = json['@odata.nextLink'] || null;
   }
-  return all;
+  return pendingItems;
 }
 
 function cosineSimilarity(a, b) {
@@ -92,55 +95,58 @@ async function main() {
   });
   await human.load();
 
-  const items = await listOneDriveImages(shareUrl);
+  const items = await listUnindexedImages(shareUrl, lib.photos, MAX_PER_RUN);
+  console.log(`Found ${items.length} unindexed images to process.`);
   let processed = 0;
 
   for (const item of items) {
-    if (processed >= MAX_PER_RUN) break;
-    if (lib.photos[item.id]) continue;
     const imgUrl = item.thumbnails?.[0]?.large?.url || item['@content.downloadUrl'];
     if (!imgUrl) continue;
 
-    const img = await loadImage(imgUrl);
-    const canvas = createCanvas(img.width, img.height);
-    const ctx = canvas.getContext('2d');
-    ctx.drawImage(img, 0, 0);
+    try {
+      const imgRes = await fetch(imgUrl);
+      if (!imgRes.ok) continue;
+      const buf = Buffer.from(await imgRes.arrayBuffer());
+      const tensor = human.tf.node.decodeImage(buf, 3);
+      const result = await human.detect(tensor);
+      human.tf.dispose(tensor);
 
-    const result = await human.detect(canvas);
-    const matchedPeople = [];
+      const matchedPeople = [];
+      for (const face of result.face || []) {
+        if (!face.embedding) continue;
+        let bestId = null;
+        let bestScore = 0;
+        for (const [personId, vec] of Object.entries(lib.centroids || {})) {
+          const sim = cosineSimilarity(face.embedding, vec);
+          if (sim > bestScore) {
+            bestScore = sim;
+            bestId = personId;
+          }
+        }
 
-    for (const face of result.face || []) {
-      if (!face.embedding) continue;
-      let bestId = null;
-      let bestScore = 0;
-      for (const [personId, vec] of Object.entries(lib.centroids || {})) {
-        const sim = cosineSimilarity(face.embedding, vec);
-        if (sim > bestScore) {
-          bestScore = sim;
-          bestId = personId;
+        if (bestId && bestScore >= HIGH_CONFIDENCE) {
+          if (!matchedPeople.includes(bestId)) matchedPeople.push(bestId);
+        } else {
+          lib.pending.push({
+            id: `pend_${item.id}_${lib.pending.length}`,
+            photoId: item.id,
+            suggestedPersonId: bestScore >= REVIEW_THRESHOLD ? bestId : null,
+            confidence: Number(bestScore.toFixed(2)),
+            label: bestScore >= REVIEW_THRESHOLD ? '疑似匹配' : '未命名人物',
+            embedding: Array.from(face.embedding).map((v) => Number(v.toFixed(4)))
+          });
         }
       }
 
-      if (bestId && bestScore >= HIGH_CONFIDENCE) {
-        if (!matchedPeople.includes(bestId)) matchedPeople.push(bestId);
-      } else {
-        lib.pending.push({
-          id: `pend_${item.id}_${lib.pending.length}`,
-          photoId: item.id,
-          suggestedPersonId: bestScore >= REVIEW_THRESHOLD ? bestId : null,
-          confidence: Number(bestScore.toFixed(2)),
-          label: bestScore >= REVIEW_THRESHOLD ? '疑似匹配' : '未命名人物',
-          embedding: Array.from(face.embedding)
-        });
-      }
+      lib.photos[item.id] = {
+        name: item.name,
+        people: matchedPeople,
+        tags: []
+      };
+      processed++;
+    } catch (err) {
+      console.warn(`Skipped ${item.name}:`, err.message);
     }
-
-    lib.photos[item.id] = {
-      name: item.name,
-      people: matchedPeople,
-      tags: []
-    };
-    processed++;
   }
 
   await fs.mkdir(path.dirname(LIBRARY_PATH), { recursive: true });

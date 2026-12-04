@@ -239,6 +239,8 @@ function mapOneDriveItems(items, lib) {
 
 async function hydrateFromOneDrive(shareUrl, indexData = null) {
   try {
+    $('#mode-pill').textContent = '连接 OneDrive…';
+    $('#photo-grid').innerHTML = '<div class="empty-state"><p>正在读取 OneDrive 照片…</p></div>';
     let lib = indexData;
     if (!lib) {
       const libRes = await fetch('./data/library.json', { cache: 'no-store' }).catch(() => null);
