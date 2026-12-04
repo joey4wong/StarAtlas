@@ -9,6 +9,17 @@ const OD_API = 'https://my.microsoftpersonalcontent.com/_api/v2.0';
 const MEDIA_EXT_RE = /\.(jpe?g|png|webp|gif|heic|avif|mp4|mov|webm|m4v)$/i;
 const VIDEO_EXT_RE = /\.(mp4|mov|webm|m4v)$/i;
 
+const SUGGESTED_PEOPLE = [
+  { id: 'suggested_kendall_jenner', name: 'Kendall Jenner' },
+  { id: 'suggested_emma_watson', name: 'Emma Watson' },
+  { id: 'suggested_kim_kardashian', name: 'Kim Kardashian' },
+  { id: 'suggested_taylor_swift', name: 'Taylor Swift' },
+  { id: 'suggested_jisoo', name: 'Jisoo', group: 'BLACKPINK' },
+  { id: 'suggested_jennie', name: 'Jennie', group: 'BLACKPINK' },
+  { id: 'suggested_rose', name: 'Rosé', group: 'BLACKPINK' },
+  { id: 'suggested_lisa', name: 'Lisa', group: 'BLACKPINK' }
+];
+
 const state = {
   view: 'grid',
   filterPersonId: null,
@@ -56,6 +67,13 @@ function applyOverrides() {
   for (const p of state.people) {
     if (overrides.renamedPeople?.[p.id]) {
       p.name = overrides.renamedPeople[p.id];
+    }
+  }
+  // Keep suggested choices available on every device without duplicating a
+  // person the user has already created under the same name.
+  for (const suggestion of SUGGESTED_PEOPLE) {
+    if (!state.people.some((p) => p.id === suggestion.id || p.name.trim().toLocaleLowerCase() === suggestion.name.toLocaleLowerCase())) {
+      state.people.push({ ...suggestion, coverPhotoId: null, suggested: true });
     }
   }
   for (const photo of state.photos) {
@@ -271,6 +289,19 @@ function renderGrid(appendOnly = false) {
   }
 }
 
+function personOptions(selectedId) {
+  const suggested = state.people.filter((p) => SUGGESTED_PEOPLE.some((s) => s.id === p.id || s.name.toLocaleLowerCase() === p.name.toLocaleLowerCase()));
+  const other = state.people.filter((p) => !suggested.includes(p));
+  const option = (p) => `<option value="${p.id}" ${p.id === selectedId ? 'selected' : ''}>${p.name}</option>`;
+  const solo = suggested.filter((p) => !['Jisoo', 'Jennie', 'Rosé', 'Lisa'].includes(p.name));
+  const members = suggested.filter((p) => ['Jisoo', 'Jennie', 'Rosé', 'Lisa'].includes(p.name));
+  return [
+    solo.length ? `<optgroup label="Suggested">${solo.map(option).join('')}</optgroup>` : '',
+    members.length ? `<optgroup label="BLACKPINK">${members.map(option).join('')}</optgroup>` : '',
+    other.length ? `<optgroup label="Other people">${other.map(option).join('')}</optgroup>` : ''
+  ].join('');
+}
+
 function renderPeople() {
   const container = $('#people-grid');
   if (!state.people.length) {
@@ -283,7 +314,9 @@ function renderPeople() {
       const cover = state.photos.find((p) => p.id === person.coverPhotoId) || photos[0];
       return `
         <article class="person-card" data-person-id="${person.id}">
-          <img class="person-avatar" src="${cover?.thumb || ''}" alt="${person.name}" />
+          ${cover?.thumb
+            ? `<img class="person-avatar" src="${cover.thumb}" alt="${person.name}" />`
+            : `<div class="person-avatar person-placeholder" aria-hidden="true">${person.name[0]}</div>`}
           <h3 class="person-name">${person.name}</h3>
           <div class="person-count">${photos.length} items</div>
         </article>
@@ -312,12 +345,7 @@ function renderReview() {
     .map((item) => {
       const photo = state.photos.find((p) => p.id === item.photoId);
       if (!photo) return '';
-      const options = state.people
-        .map(
-          (p) =>
-            `<option value="${p.id}" ${p.id === item.suggestedPersonId ? 'selected' : ''}>${p.name}</option>`
-        )
-        .join('');
+      const options = personOptions(item.suggestedPersonId);
       return `
         <article class="review-card" data-pending-id="${item.id}">
           <div class="review-preview">
@@ -366,7 +394,7 @@ function renderReview() {
 function populateClassifySelect() {
   const sel = $('#classify-select');
   sel.innerHTML =
-    state.people.map((p) => `<option value="${p.id}">${p.name}</option>`).join('') +
+    personOptions() +
     '<option value="__new__">+ Add and assign person…</option>';
 }
 
