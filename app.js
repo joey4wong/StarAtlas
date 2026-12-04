@@ -214,21 +214,16 @@ async function hydrateFromOneDrive(shareUrl) {
 
     let firstBatch = true;
     await fetchOneDriveFolder(shareUrl, (itemsSoFar, hasMore) => {
-      // The shared-link API cannot sort by createdDateTime. Show the first page
-      // immediately, then re-sort what we have as each later page arrives.
-      // Only the final batch has a globally correct newest-first order.
-      const newestFirst = [...itemsSoFar].sort((a, b) => {
-        const difference = (Date.parse(b.createdDateTime || '') || 0) - (Date.parse(a.createdDateTime || '') || 0);
-        return difference || a.id.localeCompare(b.id);
-      });
-      state.photos = mapOneDriveItems(newestFirst, lib);
+      // Keep OneDrive's page order. Later batches only extend the list; they
+      // never insert new cards above photos the user is already browsing.
+      state.photos = mapOneDriveItems(itemsSoFar, lib);
       if (firstBatch) state.renderLimit = 120;
       applyOverrides();
       if (firstBatch) {
         renderAll();
         firstBatch = false;
       } else {
-        renderGrid(false);
+        renderGrid(true);
         if (state.view === 'people' || !hasMore) renderPeople();
         if (state.view === 'review' || !hasMore) renderReview();
       }
@@ -288,8 +283,8 @@ function renderGrid(appendOnly = false) {
     return;
   }
 
-  // Reorder existing cards without recreating their images on every OneDrive
-  // page. Keep the first visible card near the same scroll position.
+  // Reuse cards when switching views or changing a filter; batch loading
+  // itself takes the append-only path above.
   const existing = new Map([...grid.querySelectorAll('.photo-card')].map((card) => [card.dataset.photoId, card]));
   const anchor = [...existing.values()].find((card) => card.getBoundingClientRect().bottom > 65);
   const anchorTop = anchor?.getBoundingClientRect().top;
