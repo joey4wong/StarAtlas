@@ -206,7 +206,6 @@ async function tryLoadData() {
 
 async function hydrateFromOneDrive(shareUrl) {
   try {
-    $('#mode-pill').textContent = 'Connecting to OneDrive…';
     $('#photo-grid').innerHTML = '<div class="empty-state"><p>Loading photos and videos from OneDrive…</p></div>';
     const libRes = await fetch('./data/library.json', { cache: 'no-store' }).catch(() => null);
     const lib = libRes && libRes.ok ? await libRes.json() : { people: [], photos: {}, pending: [] };
@@ -214,7 +213,6 @@ async function hydrateFromOneDrive(shareUrl) {
     state.pending = lib.pending || [];
 
     await fetchOneDriveFolder(shareUrl, (itemsSoFar, hasMore) => {
-      $('#mode-pill').textContent = hasMore ? `Sorting (${itemsSoFar.length})…` : `OneDrive · ${itemsSoFar.length}`;
       if (hasMore) {
         $('#photo-grid').innerHTML = `<div class="empty-state"><p>Loading and sorting ${itemsSoFar.length} items by date added…</p></div>`;
         return;
@@ -231,7 +229,6 @@ async function hydrateFromOneDrive(shareUrl) {
       renderAll();
     });
   } catch (err) {
-    $('#mode-pill').textContent = 'Load failed';
     $('#photo-grid').innerHTML = `<div class="empty-state"><p>OneDrive load failed: ${err.message}</p></div>`;
   }
 }
@@ -486,12 +483,6 @@ function setupInfiniteScroll() {
 function bindEvents() {
   $$('.nav-btn').forEach((btn) => {
     btn.addEventListener('click', () => switchView(btn.dataset.view));
-  });
-
-  $('#brand-home').addEventListener('click', () => {
-    state.filterPersonId = null;
-    state.renderLimit = 120;
-    switchView('grid');
   });
 
   $('#clear-filter-btn').addEventListener('click', () => {
