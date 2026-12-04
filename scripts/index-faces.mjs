@@ -1,0 +1,152 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { createCanvas, loadImage } from 'canvas';
+import { Human } from '@vladmandic/human';
+
+const LIBRARY_PATH = path.resolve('data/library.json');
+const HIGH_CONFIDENCE = 0.62;
+const REVIEW_THRESHOLD = 0.48;
+
+const BADGER_APP = '5cbed6ac-a083-4e14-b191-b4ba07653de2';
+const OD_API = 'https://my.microsoftpersonalcontent.com/_api/v2.0';
+
+function encodeShareUrl(shareUrl) {
+  const b64 = Buffer.from(shareUrl.trim(), 'utf8')
+    .toString('base64')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+  return `u!${b64}`;
+}
+
+async function getBadgerToken() {
+  const res = await fetch('https://api-badgerp.svc.ms/v1.0/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ appId: BADGER_APP })
+  });
+  if (!res.ok) throw new Error(`Badger token error ${res.status}`);
+  const j = await res.json();
+  return j.token;
+}
+
+async function listOneDriveImages(shareUrl) {
+  const tok = await getBadgerToken();
+  const sid = encodeShareUrl(shareUrl);
+  let url = `${OD_API}/shares/${sid}/driveItem/children?$top=200&$expand=thumbnails`;
+  const all = [];
+  while (url) {
+    const res = await fetch(url, {
+      headers: { Authorization: `Badger ${tok}`, Prefer: 'autoredeem' }
+    });
+    if (!res.ok) throw new Error(`OneDrive API error ${res.status}`);
+    const json = await res.json();
+    for (const item of json.value || []) {
+      if (item.file && /\.(jpe?g|png|webp|gif|avif)$/i.test(item.name || '')) {
+        all.push(item);
+      }
+    }
+    url = json['@odata.nextLink'] || null;
+  }
+  return all;
+}
+
+function cosineSimilarity(a, b) {
+  let dot = 0;
+  let na = 0;
+  let nb = 0;
+  for (let i = 0; i < a.length; i++) {
+    dot += a[i] * b[i];
+    na += a[i] * a[i];
+    nb += b[i] * b[i];
+  }
+  return dot / (Math.sqrt(na) * Math.sqrt(nb) + 1e-8);
+}
+
+async function main() {
+  const shareUrl = process.env.OD_LINK;
+  if (!shareUrl) {
+    console.error('Missing OD_LINK environment variable.');
+    process.exit(1);
+  }
+
+  let lib = { people: [], photos: {}, pending: [], centroids: {} };
+  try {
+    const raw = await fs.readFile(LIBRARY_PATH, 'utf8');
+    lib = JSON.parse(raw);
+  } catch {}
+
+  const human = new Human({
+    modelBasePath: 'https://cdn.jsdelivr.net/npm/@vladmandic/human/models/',
+    face: {
+      enabled: true,
+      detector: { rotation: true, maxDetected: 10 },
+      mesh: { enabled: true },
+      description: { enabled: true },
+      emotion: { enabled: false }
+    },
+    body: { enabled: false },
+    hand: { enabled: false },
+    object: { enabled: false }
+  });
+  await human.load();
+
+  const items = await listOneDriveImages(shareUrl);
+  let processed = 0;
+
+  for (const item of items) {
+    if (lib.photos[item.id]) continue;
+    const imgUrl = item.thumbnails?.[0]?.large?.url || item['@content.downloadUrl'];
+    if (!imgUrl) continue;
+
+    const img = await loadImage(imgUrl);
+    const canvas = createCanvas(img.width, img.height);
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+
+    const result = await human.detect(canvas);
+    const matchedPeople = [];
+
+    for (const face of result.face || []) {
+      if (!face.embedding) continue;
+      let bestId = null;
+      let bestScore = 0;
+      for (const [personId, vec] of Object.entries(lib.centroids || {})) {
+        const sim = cosineSimilarity(face.embedding, vec);
+        if (sim > bestScore) {
+          bestScore = sim;
+          bestId = personId;
+        }
+      }
+
+      if (bestId && bestScore >= HIGH_CONFIDENCE) {
+        if (!matchedPeople.includes(bestId)) matchedPeople.push(bestId);
+      } else {
+        lib.pending.push({
+          id: `pend_${item.id}_${lib.pending.length}`,
+          photoId: item.id,
+          suggestedPersonId: bestScore >= REVIEW_THRESHOLD ? bestId : null,
+          confidence: Number(bestScore.toFixed(2)),
+          label: bestScore >= REVIEW_THRESHOLD ? '疑似匹配' : '未命名人物',
+          embedding: Array.from(face.embedding)
+        });
+      }
+    }
+
+    lib.photos[item.id] = {
+      name: item.name,
+      people: matchedPeople,
+      tags: []
+    };
+    processed++;
+  }
+
+  await fs.mkdir(path.dirname(LIBRARY_PATH), { recursive: true });
+  await fs.writeFile(LIBRARY_PATH, JSON.stringify(lib, null, 2));
+  console.log(`Indexed ${processed} new photos. Total: ${Object.keys(lib.photos).length}`);
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

@@ -1,0 +1,13 @@
+{
+  "name": "star-atlas",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "index": "node scripts/index-faces.mjs"
+  },
+  "dependencies": {
+    "@vladmandic/human": "^3.3.6",
+    "canvas": "^2.11.2"
+  }
+}

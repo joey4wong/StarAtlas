@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>StarAtlas · 私人明星图库</title>
+  <link rel="stylesheet" href="./styles.css?v=1" />
+</head>
+<body>
+  <!-- Access Code Lock Screen (shown only when config.enc.json is present) -->
+  <div id="lock-screen" class="lock-screen hidden" aria-hidden="true">
+    <div class="lock-card glass-panel">
+      <div class="lock-badge">PRIVATE ARCHIVE</div>
+      <h1 class="lock-title">StarAtlas</h1>
+      <p class="lock-subtitle">输入访问密码以解锁你的 OneDrive 私人明星图库</p>
+      <form id="unlock-form" class="lock-form">
+        <input
+          id="access-code-input"
+          type="password"
+          placeholder="访问密码"
+          autocomplete="current-password"
+          required
+        />
+        <button type="submit" class="btn-primary">解锁图库</button>
+      </form>
+      <p id="unlock-error" class="lock-error hidden"></p>
+    </div>
+  </div>
+
+  <!-- Main App Shell -->
+  <div id="app" class="app-shell">
+    <!-- Floating Glass Header -->
+    <header class="top-bar glass-panel">
+      <div class="brand" id="brand-home" role="button" tabindex="0">
+        <span class="brand-dot"></span>
+        <span class="brand-name">StarAtlas</span>
+        <span id="mode-pill" class="mode-pill">演示模式</span>
+      </div>
+
+      <nav class="main-nav" aria-label="视图切换">
+        <button class="nav-btn active" data-view="grid">照片墙</button>
+        <button class="nav-btn" data-view="people">人物</button>
+        <button class="nav-btn" data-view="review">
+          待确认
+          <span id="pending-badge" class="badge hidden">0</span>
+        </button>
+        <button class="nav-btn" data-view="canvas">画布</button>
+      </nav>
+
+      <div class="top-actions">
+        <div class="search-box">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="7"></circle>
+            <path d="M21 21l-4.35-4.35"></path>
+          </svg>
+          <input
+            id="search-input"
+            type="search"
+            placeholder="搜索明星、标签或文件名…"
+            aria-label="搜索照片"
+          />
+        </div>
+        <button id="theme-toggle" class="icon-btn" title="切换浅色/深色主题" aria-label="切换主题">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
+          </svg>
+        </button>
+        <button id="sync-btn" class="icon-btn" title="从 OneDrive 刷新" aria-label="刷新图库">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36"></path>
+            <polyline points="21 3 21 9 15 9"></polyline>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Active Filter Bar (when viewing a specific star or search) -->
+    <div id="filter-bar" class="filter-bar hidden">
+      <div class="filter-chip">
+        <span id="filter-label"></span>
+        <button id="clear-filter-btn" class="chip-close" aria-label="清除筛选">×</button>
+      </div>
+      <span id="result-count" class="result-count"></span>
+    </div>
+
+    <!-- View 1: Grid (Atlas-style dense/zoomable masonry wall) -->
+    <main id="view-grid" class="view-section active">
+      <div id="photo-grid" class="photo-grid" data-density="medium"></div>
+      <div id="grid-empty" class="empty-state hidden">
+        <p>当前没有可显示的照片。如果是刚连接 OneDrive，往共享文件夹放入图片后点击右上角刷新即可。</p>
+      </div>
+    </main>
+
+    <!-- View 2: People (Celebrity Clusters) -->
+    <main id="view-people" class="view-section hidden">
+      <div class="section-header">
+        <div>
+          <h2>明星人物</h2>
+          <p class="section-sub">点击人物查看全部照片，或在待确认区合并与命名</p>
+        </div>
+        <button id="add-star-btn" class="btn-secondary">+ 新建人物</button>
+      </div>
+      <div id="people-grid" class="people-grid"></div>
+    </main>
+
+    <!-- View 3: Pending Review (Human-in-the-loop AI verification) -->
+    <main id="view-review" class="view-section hidden">
+      <div class="section-header">
+        <div>
+          <h2>待确认人脸</h2>
+          <p class="section-sub">AI 对以下人脸的归属不够确定，或尚未命名；确认后将自动用于后续匹配</p>
+        </div>
+      </div>
+      <div id="review-list" class="review-list"></div>
+      <div id="review-empty" class="empty-state hidden">
+        <p>太棒了，所有检测到的人脸都已确认归属。</p>
+      </div>
+    </main>
+
+    <!-- View 4: Canvas (Atlas-style freeform moodboard) -->
+    <main id="view-canvas" class="view-section hidden">
+      <div class="canvas-toolbar glass-panel">
+        <span>自由画布 · 拖拽照片排版</span>
+        <div class="canvas-actions">
+          <button id="canvas-auto-btn" class="btn-ghost">自动排列</button>
+          <button id="canvas-reset-btn" class="btn-ghost">重置默认</button>
+        </div>
+      </div>
+      <div id="canvas-board" class="canvas-board"></div>
+    </main>
+
+    <!-- Bottom Floating Density Dock (Grid View) -->
+    <div id="density-dock" class="density-dock glass-panel">
+      <span class="dock-label">密度</span>
+      <button class="dock-btn" data-density="compact" title="紧凑视图">密</button>
+      <button class="dock-btn active" data-density="medium" title="标准视图">中</button>
+      <button class="dock-btn" data-density="large" title="大图视图">大</button>
+    </div>
+  </div>
+
+  <!-- Lightbox Modal -->
+  <div id="lightbox" class="lightbox hidden" role="dialog" aria-modal="true" aria-label="照片详情">
+    <button id="lightbox-close" class="lightbox-close glass-panel" aria-label="关闭">×</button>
+    <div class="lightbox-body">
+      <div class="lightbox-media">
+        <img id="lightbox-img" src="" alt="" />
+        <div id="lightbox-faces-overlay" class="faces-overlay"></div>
+      </div>
+      <aside class="lightbox-sidebar glass-panel">
+        <h3 id="lightbox-title">照片详情</h3>
+        <div id="lightbox-meta" class="lightbox-meta"></div>
+        <div class="lightbox-section">
+          <div class="lightbox-section-title">识别到的人物</div>
+          <div id="lightbox-people" class="lightbox-people"></div>
+        </div>
+        <div class="lightbox-actions">
+          <button id="pin-to-canvas-btn" class="btn-secondary">固定到画布</button>
+          <a id="download-original-btn" class="btn-primary" target="_blank" rel="noopener">查看原图</a>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script src="./app.js?v=1"></script>
+</body>
+</html>
