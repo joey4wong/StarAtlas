@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@napi-rs/canvas": "^0.1.65",
+    "@tensorflow/tfjs-node": "^4.22.0",
     "@vladmandic/human": "^3.3.6"
   }
 }

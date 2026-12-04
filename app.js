@@ -127,7 +127,7 @@ async function getBadgerToken() {
   return j.token;
 }
 
-async function fetchOneDriveFolder(shareUrl) {
+async function fetchOneDriveFolder(shareUrl, onBatch) {
   const tok = await getBadgerToken();
   const sid = encodeShareUrl(shareUrl);
   let url = `${OD_API}/shares/${sid}/driveItem/children?$top=200&$expand=thumbnails`;
@@ -138,11 +138,11 @@ async function fetchOneDriveFolder(shareUrl) {
     });
     if (!res.ok) throw new Error(`OneDrive API 返回 ${res.status}`);
     const data = await res.json();
-    for (const item of data.value || []) {
-      if (item.file && /\.(jpe?g|png|webp|gif|heic|avif)$/i.test(item.name || '')) {
-        all.push(item);
-      }
-    }
+    const batch = (data.value || []).filter(
+      (item) => item.file && /\.(jpe?g|png|webp|gif|heic|avif)$/i.test(item.name || '')
+    );
+    all.push(...batch);
+    if (onBatch) onBatch(all, !!data['@odata.nextLink']);
     url = data['@odata.nextLink'] || null;
   }
   return all;
@@ -219,6 +219,24 @@ async function tryLoadData() {
   renderAll();
 }
 
+function mapOneDriveItems(items, lib) {
+  return items.map((item) => {
+    const indexed = lib.photos?.[item.id] || {};
+    const t = item.thumbnails?.[0];
+    return {
+      id: item.id,
+      name: item.name,
+      width: item.image?.width || 800,
+      height: item.image?.height || 1000,
+      addedAt: (item.createdDateTime || '').slice(0, 10),
+      people: indexed.people || [],
+      tags: indexed.tags || [],
+      thumb: t?.large?.url || t?.medium?.url || item['@content.downloadUrl'],
+      originalUrl: item['@content.downloadUrl']
+    };
+  });
+}
+
 async function hydrateFromOneDrive(shareUrl, indexData = null) {
   try {
     let lib = indexData;
@@ -226,29 +244,26 @@ async function hydrateFromOneDrive(shareUrl, indexData = null) {
       const libRes = await fetch('./data/library.json', { cache: 'no-store' }).catch(() => null);
       lib = libRes && libRes.ok ? await libRes.json() : { people: [], photos: {}, pending: [] };
     }
-    const items = await fetchOneDriveFolder(shareUrl);
     state.isDemo = false;
-    $('#mode-pill').textContent = 'OneDrive 已连接';
     state.people = lib.people || [];
     state.pending = lib.pending || [];
-    state.photos = items.map((item) => {
-      const indexed = lib.photos?.[item.id] || {};
-      const t = item.thumbnails?.[0];
-      return {
-        id: item.id,
-        name: item.name,
-        width: item.image?.width || 800,
-        height: item.image?.height || 1000,
-        addedAt: (item.createdDateTime || '').slice(0, 10),
-        people: indexed.people || [],
-        tags: indexed.tags || [],
-        thumb: t?.large?.url || t?.medium?.url || item['@content.downloadUrl'],
-        originalUrl: item['@content.downloadUrl']
-      };
+    let firstRendered = false;
+    await fetchOneDriveFolder(shareUrl, (itemsSoFar, hasMore) => {
+      $('#mode-pill').textContent = hasMore ? `同步中 (${itemsSoFar.length})…` : `OneDrive · ${itemsSoFar.length} 张`;
+      state.photos = mapOneDriveItems(itemsSoFar, lib);
+      if (!firstRendered || !hasMore) {
+        firstRendered = true;
+        applyOverrides();
+        initCanvasItems();
+        renderAll();
+      } else {
+        // Update count on Load More button without disrupting scroll
+        const moreBtn = $('#view-grid > button.btn-secondary');
+        if (moreBtn) {
+          moreBtn.textContent = `加载更多（已显示 ${Math.min(state.renderLimit, state.photos.length)} / ${state.photos.length}）`;
+        }
+      }
     });
-    applyOverrides();
-    initCanvasItems();
-    renderAll();
   } catch (err) {
     console.warn('OneDrive load failed, falling back to demo:', err);
     state.isDemo = true;
