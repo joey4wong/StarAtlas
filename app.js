@@ -212,21 +212,26 @@ async function hydrateFromOneDrive(shareUrl) {
     state.people = lib.people || [];
     state.pending = lib.pending || [];
 
+    let firstBatch = true;
     await fetchOneDriveFolder(shareUrl, (itemsSoFar, hasMore) => {
-      if (hasMore) {
-        $('#photo-grid').innerHTML = `<div class="empty-state"><p>Loading and sorting ${itemsSoFar.length} items by date added…</p></div>`;
-        return;
-      }
-      // OneDrive rejects $orderby=createdDateTime for this shared folder, so
-      // collect every page before displaying any items in a globally correct order.
+      // The shared-link API cannot sort by createdDateTime. Show the first page
+      // immediately, then re-sort what we have as each later page arrives.
+      // Only the final batch has a globally correct newest-first order.
       const newestFirst = [...itemsSoFar].sort((a, b) => {
-        const difference = Date.parse(b.createdDateTime || '') - Date.parse(a.createdDateTime || '');
-        return Number.isFinite(difference) && difference !== 0 ? difference : a.id.localeCompare(b.id);
+        const difference = (Date.parse(b.createdDateTime || '') || 0) - (Date.parse(a.createdDateTime || '') || 0);
+        return difference || a.id.localeCompare(b.id);
       });
       state.photos = mapOneDriveItems(newestFirst, lib);
-      state.renderLimit = 120;
+      if (firstBatch) state.renderLimit = 120;
       applyOverrides();
-      renderAll();
+      if (firstBatch) {
+        renderAll();
+        firstBatch = false;
+      } else {
+        renderGrid(false);
+        if (state.view === 'people' || !hasMore) renderPeople();
+        if (state.view === 'review' || !hasMore) renderReview();
+      }
     });
   } catch (err) {
     $('#photo-grid').innerHTML = `<div class="empty-state"><p>OneDrive load failed: ${err.message}</p></div>`;
@@ -277,12 +282,26 @@ function renderGrid(appendOnly = false) {
   $('#grid-empty').classList.toggle('hidden', list.length > 0);
   const visible = list.slice(0, state.renderLimit);
 
-  if (!appendOnly) {
-    grid.innerHTML = '';
-    visible.forEach((p) => grid.appendChild(createPhotoCard(p)));
-  } else {
+  if (appendOnly) {
     const currentCount = grid.children.length;
     visible.slice(currentCount).forEach((p) => grid.appendChild(createPhotoCard(p)));
+    return;
+  }
+
+  // Reorder existing cards without recreating their images on every OneDrive
+  // page. Keep the first visible card near the same scroll position.
+  const existing = new Map([...grid.querySelectorAll('.photo-card')].map((card) => [card.dataset.photoId, card]));
+  const anchor = [...existing.values()].find((card) => card.getBoundingClientRect().bottom > 65);
+  const anchorTop = anchor?.getBoundingClientRect().top;
+  for (const photo of visible) {
+    const card = existing.get(photo.id) || createPhotoCard(photo);
+    grid.appendChild(card);
+    existing.delete(photo.id);
+  }
+  for (const card of existing.values()) card.remove();
+  grid.querySelectorAll('.empty-state').forEach((node) => node.remove());
+  if (anchor?.isConnected && anchorTop != null && anchorTop < innerHeight) {
+    window.scrollBy(0, anchor.getBoundingClientRect().top - anchorTop);
   }
 }
 
