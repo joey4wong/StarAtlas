@@ -737,3 +737,8 @@ html, body {
   color: var(--text-muted);
   font-size: 14px;
 }
+
+/* Face-by-face review crop, computed from the normalized detection box. */
+.face-crop { position:relative; width:100px; height:100px; flex:none; overflow:hidden; border-radius:12px; background:var(--surface-muted); }
+.face-crop img { position:absolute; max-width:none; object-fit:fill; }
+#review-status { min-height:1.2em; margin-top:5px; }

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>StarAtlas · Private photo library</title>
-  <link rel="stylesheet" href="./styles.css?v=10" />
+  <link rel="stylesheet" href="./styles.css?v=11" />
 </head>
 <body>
   <!-- Access Code Lock Screen -->
@@ -91,7 +91,8 @@
       <div class="section-header">
         <div>
           <h2>Review faces</h2>
-          <p class="section-sub">Confirm faces that AI could not identify with confidence.</p>
+          <p class="section-sub">Label each face, not the whole photo. Your saved examples teach future cloud matching.</p>
+          <p id="review-status" class="section-sub" role="status"></p>
         </div>
       </div>
       <div id="review-list" class="review-list"></div>
@@ -119,7 +120,7 @@
         </div>
 
         <div class="lightbox-section">
-          <div class="lightbox-section-title">Assign to person</div>
+          <div class="lightbox-section-title">Organize this item (this browser only)</div>
           <div class="classify-controls">
             <select id="classify-select"></select>
             <button id="classify-assign-btn" class="btn-primary">Assign</button>
@@ -133,7 +134,7 @@
     </div>
   </div>
 
-  <script src="./app.js?v=13"></script>
+  <script src="./app.js?v=14"></script>
   <script src="./glass.js?v=1"></script>
 </body>
 </html>

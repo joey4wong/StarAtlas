@@ -1,9 +1,12 @@
 const STORAGE_KEYS = {
   theme: 'staratlas:theme',
   overrides: 'staratlas:overrides',
-  sessionKey: 'staratlas:unlocked_link'
+  sessionKey: 'staratlas:unlocked_link',
+  authToken: 'staratlas:auth_token',
+  pendingLabel: 'staratlas:pending_label'
 };
 
+const STARATLAS_API = 'https://staratlas-api.joey4wong.workers.dev';
 const BADGER_APP = '5cbed6ac-a083-4e14-b191-b4ba07653de2';
 const OD_API = 'https://my.microsoftpersonalcontent.com/_api/v2.0';
 const MEDIA_EXT_RE = /\.(jpe?g|png|webp|gif|heic|avif|mp4|mov|webm|m4v)$/i;
@@ -32,6 +35,7 @@ const state = {
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+const escapeHTML = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 
 function loadLocalJSON(key, fallback) {
   try {
@@ -207,8 +211,11 @@ async function tryLoadData() {
 async function hydrateFromOneDrive(shareUrl) {
   try {
     $('#photo-grid').innerHTML = '<div class="empty-state"><p>Loading photos and videos from OneDrive…</p></div>';
-    const libRes = await fetch('./data/library.json', { cache: 'no-store' }).catch(() => null);
-    const lib = libRes && libRes.ok ? await libRes.json() : { people: [], photos: {}, pending: [] };
+    const libRes = await fetch(`${STARATLAS_API}/api/library`, {
+      headers: { Authorization: `Bearer ${shareUrl}` }, cache: 'no-store'
+    });
+    if (!libRes.ok) throw new Error('Private face index is unavailable');
+    const lib = await libRes.json();
     state.people = lib.people || [];
     state.pending = lib.pending || [];
 
@@ -221,6 +228,10 @@ async function hydrateFromOneDrive(shareUrl) {
       applyOverrides();
       if (firstBatch) {
         renderAll();
+        const queued = sessionStorage.getItem(STORAGE_KEYS.pendingLabel);
+        if (queued && sessionStorage.getItem(STORAGE_KEYS.authToken)) {
+          try { const { faceId, personId } = JSON.parse(queued); saveFaceLabel(faceId, personId).catch((err) => { $('#review-status').textContent = err.message; }); } catch {}
+        }
         firstBatch = false;
       } else {
         renderGrid(true);
@@ -344,60 +355,83 @@ function renderPeople() {
   });
 }
 
+function reviewFaceMarkup(photo, item) {
+  if (!photo.thumb) return '';
+  const box = item.box;
+  if (!Array.isArray(box) || box.length !== 4 || box[2] <= 0 || box[3] <= 0) {
+    return `<img class="review-thumb" src="${escapeHTML(photo.thumb)}" alt="Face in ${escapeHTML(photo.name)}" />`;
+  }
+  // Human's boxRaw is normalized to the thumbnail. Crop this specific face,
+  // rather than asking the user to label an entire multi-person photograph.
+  const [x, y, w, h] = box;
+  const pad = 0.16;
+  const left = Math.max(0, x - w * pad), top = Math.max(0, y - h * pad);
+  const width = Math.min(1 - left, w * (1 + 2 * pad));
+  const height = Math.min(1 - top, h * (1 + 2 * pad));
+  return `<div class="face-crop"><img src="${escapeHTML(photo.thumb)}" alt="Face in ${escapeHTML(photo.name)}" style="width:${100 / width}%;height:${100 / height}%;left:${-100 * left / width}%;top:${-100 * top / height}%" /></div>`;
+}
+
+async function saveFaceLabel(faceId, personId) {
+  const token = sessionStorage.getItem(STORAGE_KEYS.authToken);
+  if (!token) {
+    sessionStorage.setItem(STORAGE_KEYS.pendingLabel, JSON.stringify({ faceId, personId }));
+    location.assign(`${STARATLAS_API}/auth/start`);
+    return;
+  }
+  const res = await fetch(`${STARATLAS_API}/api/label`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ faceId, personId })
+  });
+  if (!res.ok) {
+    if (res.status === 401) sessionStorage.removeItem(STORAGE_KEYS.authToken);
+    throw new Error(res.status === 401 ? 'Sign in again to save labels.' : 'Could not save this face label.');
+  }
+  sessionStorage.removeItem(STORAGE_KEYS.pendingLabel);
+  const pending = state.pending.find((item) => item.id === faceId);
+  const photo = pending && state.photos.find((p) => p.id === pending.photoId);
+  if (photo && personId !== '__skip__' && !photo.people.includes(personId)) photo.people.push(personId);
+  state.pending = state.pending.filter((item) => item.id !== faceId);
+  renderAll();
+  $('#review-status').textContent = 'Saved to your private face index.';
+}
+
 function renderReview() {
   const badge = $('#pending-badge');
   badge.textContent = String(state.pending.length);
   badge.classList.toggle('hidden', state.pending.length === 0);
-
-  const listEl = $('#review-list');
   $('#review-empty').classList.toggle('hidden', state.pending.length > 0);
-
-  listEl.innerHTML = state.pending
-    .map((item) => {
-      const photo = state.photos.find((p) => p.id === item.photoId);
-      if (!photo) return '';
-      const options = personOptions(item.suggestedPersonId);
-      return `
-        <article class="review-card" data-pending-id="${item.id}">
-          <div class="review-preview">
-            <img class="review-thumb" src="${photo.thumb}" alt="${photo.name}" />
-            <div class="review-info">
-              <div><strong>${item.label || (item.suggestedPersonId ? 'Possible match' : 'Unidentified face')}</strong></div>
-              <div style="color:var(--text-muted)">${photo.name}</div>
-              <div style="color:var(--text-muted)">Confidence: ${Math.round((item.confidence || 0) * 100)}%</div>
-            </div>
-          </div>
-          <div class="review-controls">
-            <select class="review-select">
-              ${options}
-              <option value="__new__">+ Add person…</option>
-            </select>
-            <button class="btn-primary review-confirm-btn">Confirm</button>
-          </div>
-        </article>
-      `;
-    })
-    .join('');
-
+  const listEl = $('#review-list');
+  listEl.innerHTML = state.pending.map((item) => {
+    const photo = state.photos.find((p) => p.id === item.photoId);
+    if (!photo) return '';
+    const options = personOptions(item.suggestedPersonId);
+    const label = item.label === '未命名人物' ? 'Unidentified face' : item.label || 'Unidentified face';
+    return `<article class="review-card" data-pending-id="${escapeHTML(item.id)}">
+      <div class="review-preview">
+        ${reviewFaceMarkup(photo, item)}
+        <div class="review-info"><strong>${escapeHTML(label)}</strong>
+          <div style="color:var(--text-muted)">${escapeHTML(photo.name)}</div>
+          ${item.suggestedPersonId ? `<div style="color:var(--text-muted)">Match confidence: ${Math.round((item.confidence || 0) * 100)}%</div>` : ''}
+        </div>
+      </div>
+      <div class="review-controls">
+        <select class="review-select" aria-label="Identify face">
+          <option value="" ${item.suggestedPersonId ? '' : 'selected'} disabled>Choose a person…</option>
+          ${options}
+          <option value="__skip__">Skip this face</option>
+        </select>
+        <button class="btn-primary review-confirm-btn">Save face</button>
+      </div>
+    </article>`;
+  }).join('');
   listEl.querySelectorAll('.review-card').forEach((card) => {
-    const pid = card.dataset.pendingId;
-    card.querySelector('.review-confirm-btn').addEventListener('click', () => {
-      const sel = card.querySelector('.review-select');
-      let targetId = sel.value;
-      const overrides = getOverrides();
-      if (targetId === '__new__') {
-        const newName = prompt('Enter the person’s name:');
-        if (!newName || !newName.trim()) return;
-        targetId = 'star_' + Date.now();
-        const item = state.pending.find((x) => x.id === pid);
-        const newPerson = { id: targetId, name: newName.trim(), coverPhotoId: item?.photoId };
-        overrides.addedPeople.push(newPerson);
-        state.people.push(newPerson);
-      }
-      overrides.resolvedPending[pid] = targetId;
-      saveLocalJSON(STORAGE_KEYS.overrides, overrides);
-      applyOverrides();
-      renderAll();
+    card.querySelector('.review-confirm-btn').addEventListener('click', async () => {
+      const targetId = card.querySelector('.review-select').value;
+      if (!targetId) { $('#review-status').textContent = 'Choose a person or skip this face first.'; return; }
+      const button = card.querySelector('.review-confirm-btn');
+      button.disabled = true;
+      try { await saveFaceLabel(card.dataset.pendingId, targetId); }
+      catch (err) { $('#review-status').textContent = err.message; button.disabled = false; }
     });
   });
 }
@@ -406,7 +440,7 @@ function populateClassifySelect() {
   const sel = $('#classify-select');
   sel.innerHTML =
     personOptions() +
-    '<option value="__new__">+ Add and assign person…</option>';
+    '<option value="__new__">+ Add person to gallery only…</option>';
 }
 
 function renderLightboxPeople(photo) {
@@ -562,6 +596,11 @@ function bindEvents() {
 }
 
 (function boot() {
+  const authMatch = location.hash.match(/^#session=([A-Za-z0-9_-]+)$/);
+  if (authMatch) {
+    sessionStorage.setItem(STORAGE_KEYS.authToken, authMatch[1]);
+    history.replaceState(null, '', location.pathname + location.search);
+  }
   const savedTheme = loadLocalJSON(STORAGE_KEYS.theme, null);
   if (savedTheme) document.documentElement.setAttribute('data-theme', savedTheme);
   bindEvents();
