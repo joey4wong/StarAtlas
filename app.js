@@ -1,62 +1,21 @@
 const STORAGE_KEYS = {
   theme: 'staratlas:theme',
   overrides: 'staratlas:overrides',
-  canvas: 'staratlas:canvas',
   sessionKey: 'staratlas:unlocked_link'
 };
 
-function makeDemoThumb(title, subtitle, bg1, bg2) {
-  const svg = `
-    <svg xmlns="http://www.w3.org/2000/svg" width="600" height="780" viewBox="0 0 600 780">
-      <defs>
-        <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="${bg1}"/>
-          <stop offset="100%" stop-color="${bg2}"/>
-        </linearGradient>
-      </defs>
-      <rect width="600" height="780" fill="url(#g)"/>
-      <circle cx="300" cy="280" r="105" fill="rgba(255,255,255,0.22)"/>
-      <path d="M135 610 C135 470, 465 470, 465 610 Z" fill="rgba(255,255,255,0.18)"/>
-      <text x="42" y="695" fill="rgba(255,255,255,0.92)" font-family="-apple-system,sans-serif" font-size="34" font-weight="600">${title}</text>
-      <text x="42" y="736" fill="rgba(255,255,255,0.68)" font-family="-apple-system,sans-serif" font-size="20">${subtitle}</text>
-    </svg>
-  `.trim();
-  return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
-}
-
-const DEMO_DATA = {
-  people: [
-    { id: 'star_1', name: '高圆圆', coverPhotoId: 'p1' },
-    { id: 'star_2', name: '张曼玉', coverPhotoId: 'p3' },
-    { id: 'star_3', name: '金城武', coverPhotoId: 'p5' },
-    { id: 'star_4', name: '全智贤', coverPhotoId: 'p7' }
-  ],
-  photos: [
-    { id: 'p1', name: 'Gao_Yuanyuan_Paris_01.jpg', width: 600, height: 780, addedAt: '2026-12-03', people: ['star_1'], tags: ['街拍', '巴黎'], thumb: makeDemoThumb('高圆圆', 'Paris Editorial · 示例', '#2f3542', '#57606f') },
-    { id: 'p2', name: 'Gao_Yuanyuan_Studio_02.jpg', width: 600, height: 740, addedAt: '2026-12-02', people: ['star_1'], tags: ['写真'], thumb: makeDemoThumb('高圆圆', 'Studio Portrait · 示例', '#3c4043', '#7f8c8d') },
-    { id: 'p3', name: 'Maggie_Cheung_90s.jpg', width: 600, height: 800, addedAt: '2026-12-01', people: ['star_2'], tags: ['胶片', '经典'], thumb: makeDemoThumb('张曼玉', '90s Film Still · 示例', '#4a2c2a', '#8c5347') },
-    { id: 'p4', name: 'Maggie_Cheung_Cannes.jpg', width: 600, height: 760, addedAt: '2026-11-29', people: ['star_2'], tags: ['红毯'], thumb: makeDemoThumb('张曼玉', 'Cannes Archive · 示例', '#2d3436', '#636e72') },
-    { id: 'p5', name: 'Takeshi_Kaneshiro_Chungking.jpg', width: 600, height: 780, addedAt: '2026-11-28', people: ['star_3'], tags: ['剧照'], thumb: makeDemoThumb('金城武', 'Cinema Frame · 示例', '#1e272e', '#485460') },
-    { id: 'p6', name: 'Group_RedCarpet_2025.jpg', width: 600, height: 720, addedAt: '2026-11-27', people: ['star_1', 'star_3'], tags: ['合照', '活动'], thumb: makeDemoThumb('高圆圆 · 金城武', '多人合照示例', '#222f3e', '#576574') },
-    { id: 'p7', name: 'Jun_Jihyun_Seoul.jpg', width: 600, height: 780, addedAt: '2026-11-25', people: ['star_4'], tags: ['首尔'], thumb: makeDemoThumb('全智贤', 'Seoul Editorial · 示例', '#2c3e50', '#4ca1af') },
-    { id: 'p8', name: 'New_Upload_IMG_4921.jpg', width: 600, height: 780, addedAt: '2026-12-04', people: [], tags: ['新上传'], thumb: makeDemoThumb('未命名人物 #1', '待确认示例 · 置信度 76%', '#5f27cd', '#341f97') }
-  ],
-  pending: [
-    { id: 'pend_1', photoId: 'p8', suggestedPersonId: 'star_4', confidence: 0.76, label: '疑似：全智贤' }
-  ]
-};
+const BADGER_APP = '5cbed6ac-a083-4e14-b191-b4ba07653de2';
+const OD_API = 'https://my.microsoftpersonalcontent.com/_api/v2.0';
+const MEDIA_EXT_RE = /\.(jpe?g|png|webp|gif|heic|avif|mp4|mov|webm|m4v)$/i;
+const VIDEO_EXT_RE = /\.(mp4|mov|webm|m4v)$/i;
 
 const state = {
   view: 'grid',
-  density: 'medium',
-  search: '',
   filterPersonId: null,
   renderLimit: 120,
-  isDemo: true,
   photos: [],
   people: [],
   pending: [],
-  canvasItems: [],
   activeLightboxPhotoId: null
 };
 
@@ -78,8 +37,17 @@ function saveLocalJSON(key, value) {
   } catch {}
 }
 
+function getOverrides() {
+  return loadLocalJSON(STORAGE_KEYS.overrides, {
+    renamedPeople: {},
+    resolvedPending: {},
+    addedPeople: [],
+    photoPeople: {}
+  });
+}
+
 function applyOverrides() {
-  const overrides = loadLocalJSON(STORAGE_KEYS.overrides, { renamedPeople: {}, resolvedPending: {}, addedPeople: [] });
+  const overrides = getOverrides();
   for (const person of overrides.addedPeople || []) {
     if (!state.people.some((p) => p.id === person.id)) {
       state.people.push(person);
@@ -88,6 +56,14 @@ function applyOverrides() {
   for (const p of state.people) {
     if (overrides.renamedPeople?.[p.id]) {
       p.name = overrides.renamedPeople[p.id];
+    }
+  }
+  for (const photo of state.photos) {
+    const manual = overrides.photoPeople?.[photo.id];
+    if (Array.isArray(manual)) {
+      for (const pid of manual) {
+        if (!photo.people.includes(pid)) photo.people.push(pid);
+      }
     }
   }
   const resolved = overrides.resolvedPending || {};
@@ -101,9 +77,6 @@ function applyOverrides() {
     return false;
   });
 }
-
-const BADGER_APP = '5cbed6ac-a083-4e14-b191-b4ba07653de2';
-const OD_API = 'https://my.microsoftpersonalcontent.com/_api/v2.0';
 
 function encodeShareUrl(shareUrl) {
   const b64 = btoa(unescape(encodeURIComponent(shareUrl.trim())))
@@ -139,7 +112,7 @@ async function fetchOneDriveFolder(shareUrl, onBatch) {
     if (!res.ok) throw new Error(`OneDrive API 返回 ${res.status}`);
     const data = await res.json();
     const batch = (data.value || []).filter(
-      (item) => item.file && /\.(jpe?g|png|webp|gif|heic|avif)$/i.test(item.name || '')
+      (item) => item.file && MEDIA_EXT_RE.test(item.name || '')
     );
     all.push(...batch);
     if (onBatch) onBatch(all, !!data['@odata.nextLink']);
@@ -165,8 +138,24 @@ async function decryptConfig(encObj, pass) {
   return JSON.parse(new TextDecoder().decode(plainBuf));
 }
 
+function mapOneDriveItems(items, lib) {
+  return items.map((item) => {
+    const indexed = lib.photos?.[item.id] || {};
+    const t = item.thumbnails?.[0];
+    const isVideo = VIDEO_EXT_RE.test(item.name || '') || item.file?.mimeType?.startsWith('video/');
+    return {
+      id: item.id,
+      name: item.name,
+      isVideo,
+      addedAt: (item.createdDateTime || '').slice(0, 10),
+      people: [...(indexed.people || [])],
+      thumb: t?.large?.url || t?.medium?.url || '',
+      originalUrl: item['@content.downloadUrl']
+    };
+  });
+}
+
 async function tryLoadData() {
-  // 1. Check if encrypted config exists
   let shareLink = sessionStorage.getItem(STORAGE_KEYS.sessionKey);
   try {
     const cfgRes = await fetch('./config.enc.json', { cache: 'no-store' });
@@ -194,87 +183,31 @@ async function tryLoadData() {
 
   if (shareLink) {
     await hydrateFromOneDrive(shareLink);
-    return;
   }
-
-  // 2. Check if static library.json exists
-  try {
-    const libRes = await fetch('./data/library.json', { cache: 'no-store' });
-    if (libRes.ok) {
-      const lib = await libRes.json();
-      if (lib.onedriveShareUrl) {
-        await hydrateFromOneDrive(lib.onedriveShareUrl, lib);
-        return;
-      }
-    }
-  } catch {}
-
-  // 3. Fallback to demo mode
-  state.isDemo = true;
-  state.photos = structuredClone(DEMO_DATA.photos);
-  state.people = structuredClone(DEMO_DATA.people);
-  state.pending = structuredClone(DEMO_DATA.pending);
-  applyOverrides();
-  initCanvasItems();
-  renderAll();
 }
 
-function mapOneDriveItems(items, lib) {
-  return items.map((item) => {
-    const indexed = lib.photos?.[item.id] || {};
-    const t = item.thumbnails?.[0];
-    return {
-      id: item.id,
-      name: item.name,
-      width: item.image?.width || 800,
-      height: item.image?.height || 1000,
-      addedAt: (item.createdDateTime || '').slice(0, 10),
-      people: indexed.people || [],
-      tags: indexed.tags || [],
-      thumb: t?.large?.url || t?.medium?.url || item['@content.downloadUrl'],
-      originalUrl: item['@content.downloadUrl']
-    };
-  });
-}
-
-async function hydrateFromOneDrive(shareUrl, indexData = null) {
+async function hydrateFromOneDrive(shareUrl) {
   try {
     $('#mode-pill').textContent = '连接 OneDrive…';
-    $('#photo-grid').innerHTML = '<div class="empty-state"><p>正在读取 OneDrive 照片…</p></div>';
-    let lib = indexData;
-    if (!lib) {
-      const libRes = await fetch('./data/library.json', { cache: 'no-store' }).catch(() => null);
-      lib = libRes && libRes.ok ? await libRes.json() : { people: [], photos: {}, pending: [] };
-    }
-    state.isDemo = false;
+    $('#photo-grid').innerHTML = '<div class="empty-state"><p>正在读取 OneDrive 照片与视频…</p></div>';
+    const libRes = await fetch('./data/library.json', { cache: 'no-store' }).catch(() => null);
+    const lib = libRes && libRes.ok ? await libRes.json() : { people: [], photos: {}, pending: [] };
     state.people = lib.people || [];
     state.pending = lib.pending || [];
+
     let firstRendered = false;
     await fetchOneDriveFolder(shareUrl, (itemsSoFar, hasMore) => {
-      $('#mode-pill').textContent = hasMore ? `同步中 (${itemsSoFar.length})…` : `OneDrive · ${itemsSoFar.length} 张`;
+      $('#mode-pill').textContent = hasMore ? `同步中 (${itemsSoFar.length})…` : `OneDrive · ${itemsSoFar.length}`;
       state.photos = mapOneDriveItems(itemsSoFar, lib);
       if (!firstRendered || !hasMore) {
         firstRendered = true;
         applyOverrides();
-        initCanvasItems();
         renderAll();
-      } else {
-        // Update count on Load More button without disrupting scroll
-        const moreBtn = $('#view-grid > button.btn-secondary');
-        if (moreBtn) {
-          moreBtn.textContent = `加载更多（已显示 ${Math.min(state.renderLimit, state.photos.length)} / ${state.photos.length}）`;
-        }
       }
     });
   } catch (err) {
-    console.warn('OneDrive load failed, falling back to demo:', err);
-    state.isDemo = true;
-    state.photos = structuredClone(DEMO_DATA.photos);
-    state.people = structuredClone(DEMO_DATA.people);
-    state.pending = structuredClone(DEMO_DATA.pending);
-    applyOverrides();
-    initCanvasItems();
-    renderAll();
+    $('#mode-pill').textContent = '读取失败';
+    $('#photo-grid').innerHTML = `<div class="empty-state"><p>OneDrive 读取失败：${err.message}</p></div>`;
   }
 }
 
@@ -283,86 +216,69 @@ function getPersonName(id) {
 }
 
 function getFilteredPhotos() {
-  const q = state.search.trim().toLowerCase();
-  return state.photos.filter((photo) => {
-    if (state.filterPersonId && !photo.people.includes(state.filterPersonId)) {
-      return false;
-    }
-    if (!q) return true;
-    const starNames = photo.people.map(getPersonName).join(' ').toLowerCase();
-    const tags = (photo.tags || []).join(' ').toLowerCase();
-    return (
-      photo.name.toLowerCase().includes(q) ||
-      starNames.includes(q) ||
-      tags.includes(q)
-    );
-  });
+  if (!state.filterPersonId) return state.photos;
+  return state.photos.filter((photo) => photo.people.includes(state.filterPersonId));
 }
 
-function renderGrid() {
+function createPhotoCard(photo) {
+  const names = photo.people.map(getPersonName).join(' · ') || '待分类';
+  const card = document.createElement('article');
+  card.className = 'photo-card';
+  card.dataset.photoId = photo.id;
+  const mediaHtml = photo.thumb
+    ? `<img src="${photo.thumb}" alt="${photo.name}" loading="lazy" />`
+    : `<video src="${photo.originalUrl}#t=0.1" muted playsinline preload="metadata" style="width:100%;display:block;"></video>`;
+  const videoBadge = photo.isVideo ? '<span class="video-badge" title="视频">▶</span>' : '';
+  card.innerHTML = `
+    ${mediaHtml}
+    ${videoBadge}
+    <div class="photo-overlay">
+      <span class="photo-stars">${names}</span>
+    </div>
+  `;
+  card.addEventListener('click', () => openLightbox(photo.id));
+  return card;
+}
+
+function renderGrid(appendOnly = false) {
   const grid = $('#photo-grid');
-  grid.dataset.density = state.density;
   const list = getFilteredPhotos();
 
-  if (state.filterPersonId || state.search.trim()) {
+  if (state.filterPersonId) {
     $('#filter-bar').classList.remove('hidden');
-    const parts = [];
-    if (state.filterPersonId) parts.push(`人物：${getPersonName(state.filterPersonId)}`);
-    if (state.search.trim()) parts.push(`搜索：${state.search.trim()}`);
-    $('#filter-label').textContent = parts.join(' · ');
-    $('#result-count').textContent = `${list.length} 张照片`;
+    $('#filter-label').textContent = `明星：${getPersonName(state.filterPersonId)}`;
+    $('#result-count').textContent = `${list.length} 项`;
   } else {
     $('#filter-bar').classList.add('hidden');
   }
 
   $('#grid-empty').classList.toggle('hidden', list.length > 0);
   const visible = list.slice(0, state.renderLimit);
-  grid.innerHTML = visible
-    .map((photo) => {
-      const names = photo.people.map(getPersonName).join(' · ') || '待分类';
-      return `
-        <article class="photo-card" data-photo-id="${photo.id}">
-          <img src="${photo.thumb}" alt="${photo.name}" loading="lazy" />
-          <div class="photo-overlay">
-            <span class="photo-stars">${names}</span>
-          </div>
-        </article>
-      `;
-    })
-    .join('');
 
-  if (list.length > visible.length) {
-    const moreBtn = document.createElement('button');
-    moreBtn.className = 'btn-secondary';
-    moreBtn.style.cssText = 'display:block;margin:24px auto 0;';
-    moreBtn.textContent = `加载更多（已显示 ${visible.length} / ${list.length}）`;
-    moreBtn.onclick = () => {
-      state.renderLimit += 120;
-      renderGrid();
-    };
-    grid.after(moreBtn);
+  if (!appendOnly) {
+    grid.innerHTML = '';
+    visible.forEach((p) => grid.appendChild(createPhotoCard(p)));
+  } else {
+    const currentCount = grid.children.length;
+    visible.slice(currentCount).forEach((p) => grid.appendChild(createPhotoCard(p)));
   }
-  // Remove stale load-more buttons if re-rendered
-  $$('#view-grid > button.btn-secondary').forEach((b, idx, arr) => {
-    if (list.length <= visible.length || idx < arr.length - 1) b.remove();
-  });
-
-  grid.querySelectorAll('.photo-card').forEach((card) => {
-    card.addEventListener('click', () => openLightbox(card.dataset.photoId));
-  });
 }
 
 function renderPeople() {
   const container = $('#people-grid');
+  if (!state.people.length) {
+    container.innerHTML = '<div class="empty-state"><p>还没有明星人物，点击右上角「+ 新建明星」或在照片详情里直接归类。</p></div>';
+    return;
+  }
   container.innerHTML = state.people
     .map((person) => {
       const photos = state.photos.filter((p) => p.people.includes(person.id));
       const cover = state.photos.find((p) => p.id === person.coverPhotoId) || photos[0];
       return `
         <article class="person-card" data-person-id="${person.id}">
-          <img class="person-avatar" src="${cover ? cover.thumb : ''}" alt="${person.name}" />
+          <img class="person-avatar" src="${cover?.thumb || ''}" alt="${person.name}" />
           <h3 class="person-name">${person.name}</h3>
-          <div class="person-count">${photos.length} 张照片</div>
+          <div class="person-count">${photos.length} 项媒体</div>
         </article>
       `;
     })
@@ -371,6 +287,7 @@ function renderPeople() {
   container.querySelectorAll('.person-card').forEach((card) => {
     card.addEventListener('click', () => {
       state.filterPersonId = card.dataset.personId;
+      state.renderLimit = 120;
       switchView('grid');
     });
   });
@@ -407,7 +324,7 @@ function renderReview() {
           <div class="review-controls">
             <select class="review-select">
               ${options}
-              <option value="__new__">+ 新建明星人物…</option>
+              <option value="__new__">+ 新建明星…</option>
             </select>
             <button class="btn-primary review-confirm-btn">确认归属</button>
           </div>
@@ -421,7 +338,7 @@ function renderReview() {
     card.querySelector('.review-confirm-btn').addEventListener('click', () => {
       const sel = card.querySelector('.review-select');
       let targetId = sel.value;
-      const overrides = loadLocalJSON(STORAGE_KEYS.overrides, { renamedPeople: {}, resolvedPending: {}, addedPeople: [] });
+      const overrides = getOverrides();
       if (targetId === '__new__') {
         const newName = prompt('请输入这位明星的名字：');
         if (!newName || !newName.trim()) return;
@@ -439,64 +356,28 @@ function renderReview() {
   });
 }
 
-function initCanvasItems() {
-  const saved = loadLocalJSON(STORAGE_KEYS.canvas, null);
-  if (saved && saved.length) {
-    state.canvasItems = saved;
-    return;
-  }
-  state.canvasItems = state.photos.slice(0, 5).map((photo, idx) => ({
-    photoId: photo.id,
-    x: 36 + idx * 175,
-    y: 40 + (idx % 2) * 90,
-    z: idx + 1
-  }));
+function populateClassifySelect() {
+  const sel = $('#classify-select');
+  sel.innerHTML =
+    state.people.map((p) => `<option value="${p.id}">${p.name}</option>`).join('') +
+    '<option value="__new__">+ 新建明星并归类…</option>';
 }
 
-function renderCanvas() {
-  const board = $('#canvas-board');
-  board.innerHTML = '';
-  state.canvasItems.forEach((entry) => {
-    const photo = state.photos.find((p) => p.id === entry.photoId);
-    if (!photo) return;
-    const el = document.createElement('div');
-    el.className = 'canvas-item';
-    el.style.left = `${entry.x}px`;
-    el.style.top = `${entry.y}px`;
-    el.style.zIndex = String(entry.z || 1);
-    const names = photo.people.map(getPersonName).join(' · ') || '未命名';
-    el.innerHTML = `<img src="${photo.thumb}" alt="${photo.name}" /><div class="canvas-caption">${names}</div>`;
+function renderLightboxPeople(photo) {
+  const peopleBox = $('#lightbox-people');
+  peopleBox.innerHTML = photo.people.length
+    ? photo.people
+        .map((pid) => `<button class="person-pill" data-person-id="${pid}">${getPersonName(pid)}</button>`)
+        .join('')
+    : '<span style="font-size:12px;color:var(--text-muted)">尚未归类</span>';
 
-    let dragging = false;
-    let startX = 0;
-    let startY = 0;
-    let origX = entry.x;
-    let origY = entry.y;
-
-    el.addEventListener('pointerdown', (e) => {
-      dragging = true;
-      startX = e.clientX;
-      startY = e.clientY;
-      origX = entry.x;
-      origY = entry.y;
-      el.setPointerCapture(e.pointerId);
+  peopleBox.querySelectorAll('.person-pill').forEach((pill) => {
+    pill.addEventListener('click', () => {
+      closeLightbox();
+      state.filterPersonId = pill.dataset.personId;
+      state.renderLimit = 120;
+      switchView('grid');
     });
-
-    el.addEventListener('pointermove', (e) => {
-      if (!dragging) return;
-      entry.x = Math.max(0, origX + (e.clientX - startX));
-      entry.y = Math.max(0, origY + (e.clientY - startY));
-      el.style.left = `${entry.x}px`;
-      el.style.top = `${entry.y}px`;
-    });
-
-    el.addEventListener('pointerup', () => {
-      if (!dragging) return;
-      dragging = false;
-      saveLocalJSON(STORAGE_KEYS.canvas, state.canvasItems);
-    });
-
-    board.appendChild(el);
   });
 }
 
@@ -504,30 +385,35 @@ function openLightbox(photoId) {
   const photo = state.photos.find((p) => p.id === photoId);
   if (!photo) return;
   state.activeLightboxPhotoId = photoId;
-  $('#lightbox-img').src = photo.originalUrl || photo.thumb;
+
+  const imgEl = $('#lightbox-img');
+  const vidEl = $('#lightbox-video');
+  if (photo.isVideo) {
+    imgEl.classList.add('hidden');
+    vidEl.classList.remove('hidden');
+    vidEl.src = photo.originalUrl;
+    vidEl.play().catch(() => {});
+  } else {
+    vidEl.pause();
+    vidEl.removeAttribute('src');
+    vidEl.classList.add('hidden');
+    imgEl.classList.remove('hidden');
+    imgEl.src = photo.originalUrl || photo.thumb;
+  }
+
   $('#lightbox-title').textContent = photo.name;
-  $('#lightbox-meta').innerHTML = `上传日期：${photo.addedAt || '未知'}<br>标签：${(photo.tags || []).join(' / ') || '无'}`;
+  $('#lightbox-meta').textContent = `上传日期：${photo.addedAt || '未知'}`;
   $('#download-original-btn').href = photo.originalUrl || photo.thumb;
 
-  const peopleBox = $('#lightbox-people');
-  peopleBox.innerHTML = photo.people.length
-    ? photo.people
-        .map((pid) => `<button class="person-pill" data-person-id="${pid}">${getPersonName(pid)}</button>`)
-        .join('')
-    : '<span style="font-size:12px;color:var(--text-muted)">尚未分配人物</span>';
-
-  peopleBox.querySelectorAll('.person-pill').forEach((pill) => {
-    pill.addEventListener('click', () => {
-      closeLightbox();
-      state.filterPersonId = pill.dataset.personId;
-      switchView('grid');
-    });
-  });
-
+  renderLightboxPeople(photo);
+  populateClassifySelect();
   $('#lightbox').classList.remove('hidden');
 }
 
 function closeLightbox() {
+  const vidEl = $('#lightbox-video');
+  vidEl.pause();
+  vidEl.removeAttribute('src');
   $('#lightbox').classList.add('hidden');
   state.activeLightboxPhotoId = null;
 }
@@ -536,15 +422,30 @@ function switchView(view) {
   state.view = view;
   $$('.nav-btn').forEach((btn) => btn.classList.toggle('active', btn.dataset.view === view));
   $$('.view-section').forEach((sec) => sec.classList.toggle('hidden', sec.id !== `view-${view}`));
-  $('#density-dock').classList.toggle('hidden', view !== 'grid');
   renderAll();
 }
 
 function renderAll() {
-  renderGrid();
+  renderGrid(false);
   renderPeople();
   renderReview();
-  if (state.view === 'canvas') renderCanvas();
+}
+
+function setupInfiniteScroll() {
+  const sentinel = $('#scroll-sentinel');
+  if (!sentinel) return;
+  const io = new IntersectionObserver(
+    (entries) => {
+      if (!entries[0]?.isIntersecting || state.view !== 'grid') return;
+      const list = getFilteredPhotos();
+      if (state.renderLimit < list.length) {
+        state.renderLimit += 120;
+        renderGrid(true);
+      }
+    },
+    { rootMargin: '600px' }
+  );
+  io.observe(sentinel);
 }
 
 function bindEvents() {
@@ -554,30 +455,14 @@ function bindEvents() {
 
   $('#brand-home').addEventListener('click', () => {
     state.filterPersonId = null;
-    state.search = '';
-    $('#search-input').value = '';
+    state.renderLimit = 120;
     switchView('grid');
-  });
-
-  $('#search-input').addEventListener('input', (e) => {
-    state.search = e.target.value;
-    if (state.view !== 'grid') switchView('grid');
-    else renderGrid();
   });
 
   $('#clear-filter-btn').addEventListener('click', () => {
     state.filterPersonId = null;
-    state.search = '';
-    $('#search-input').value = '';
-    renderGrid();
-  });
-
-  $$('.dock-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.density = btn.dataset.density;
-      $$('.dock-btn').forEach((b) => b.classList.toggle('active', b === btn));
-      renderGrid();
-    });
+    state.renderLimit = 120;
+    renderGrid(false);
   });
 
   $('#theme-toggle').addEventListener('click', () => {
@@ -592,7 +477,7 @@ function bindEvents() {
   $('#add-star-btn').addEventListener('click', () => {
     const name = prompt('输入新明星的名字：');
     if (!name || !name.trim()) return;
-    const overrides = loadLocalJSON(STORAGE_KEYS.overrides, { renamedPeople: {}, resolvedPending: {}, addedPeople: [] });
+    const overrides = getOverrides();
     const person = { id: 'star_' + Date.now(), name: name.trim(), coverPhotoId: null };
     overrides.addedPeople.push(person);
     saveLocalJSON(STORAGE_KEYS.overrides, overrides);
@@ -600,34 +485,34 @@ function bindEvents() {
     renderPeople();
   });
 
-  $('#pin-to-canvas-btn').addEventListener('click', () => {
-    if (!state.activeLightboxPhotoId) return;
-    if (!state.canvasItems.some((c) => c.photoId === state.activeLightboxPhotoId)) {
-      state.canvasItems.push({
-        photoId: state.activeLightboxPhotoId,
-        x: 60 + state.canvasItems.length * 40,
-        y: 60 + state.canvasItems.length * 30,
-        z: state.canvasItems.length + 1
-      });
-      saveLocalJSON(STORAGE_KEYS.canvas, state.canvasItems);
+  $('#classify-assign-btn').addEventListener('click', () => {
+    const photo = state.photos.find((p) => p.id === state.activeLightboxPhotoId);
+    if (!photo) return;
+    const sel = $('#classify-select');
+    let targetId = sel.value;
+    const overrides = getOverrides();
+
+    if (targetId === '__new__') {
+      const name = prompt('输入新明星的名字：');
+      if (!name || !name.trim()) return;
+      targetId = 'star_' + Date.now();
+      const newPerson = { id: targetId, name: name.trim(), coverPhotoId: photo.id };
+      overrides.addedPeople.push(newPerson);
+      state.people.push(newPerson);
+      populateClassifySelect();
+      sel.value = targetId;
     }
-    closeLightbox();
-    switchView('canvas');
-  });
 
-  $('#canvas-auto-btn').addEventListener('click', () => {
-    state.canvasItems.forEach((item, idx) => {
-      item.x = 32 + (idx % 4) * 235;
-      item.y = 32 + Math.floor(idx / 4) * 290;
-    });
-    saveLocalJSON(STORAGE_KEYS.canvas, state.canvasItems);
-    renderCanvas();
-  });
+    if (!photo.people.includes(targetId)) {
+      photo.people.push(targetId);
+    }
+    overrides.photoPeople = overrides.photoPeople || {};
+    overrides.photoPeople[photo.id] = [...photo.people];
+    saveLocalJSON(STORAGE_KEYS.overrides, overrides);
 
-  $('#canvas-reset-btn').addEventListener('click', () => {
-    localStorage.removeItem(STORAGE_KEYS.canvas);
-    initCanvasItems();
-    renderCanvas();
+    renderLightboxPeople(photo);
+    renderGrid(false);
+    renderPeople();
   });
 
   $('#lightbox-close').addEventListener('click', closeLightbox);
@@ -640,5 +525,6 @@ function bindEvents() {
   const savedTheme = loadLocalJSON(STORAGE_KEYS.theme, null);
   if (savedTheme) document.documentElement.setAttribute('data-theme', savedTheme);
   bindEvents();
+  setupInfiniteScroll();
   tryLoadData();
 })();
