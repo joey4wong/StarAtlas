@@ -347,6 +347,8 @@ html, body {
   backdrop-filter: blur(6px);
 }
 
+.photo-grid > .empty-state { column-span: all; width: 100%; }
+
 .scroll-sentinel {
   height: 40px;
 }
