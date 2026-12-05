@@ -396,9 +396,6 @@ async function saveFaceLabel(faceId, personId) {
 }
 
 function renderReview() {
-  const badge = $('#pending-badge');
-  badge.textContent = String(state.pending.length);
-  badge.classList.toggle('hidden', state.pending.length === 0);
   $('#review-empty').classList.toggle('hidden', state.pending.length > 0);
   const listEl = $('#review-list');
   listEl.innerHTML = state.pending.map((item) => {
