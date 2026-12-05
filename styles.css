@@ -154,7 +154,7 @@ html, body {
   align-items: center;
   gap: 7px;
   padding: 5px 7px;
-  border-radius: 17px;
+  border-radius: 999px;
   background: rgba(255,255,255,.08);
   border: 0;
   box-shadow: inset 0 0 0 .5px rgba(23,27,36,.12), inset 0 1px 0 rgba(255,255,255,.35), 0 10px 34px rgba(23,27,36,.14), 0 1px 3px rgba(23,27,36,.12);
@@ -180,7 +180,7 @@ html, body {
   align-items: center;
   gap: 1px;
   padding: 3px;
-  border-radius: 12px;
+  border-radius: 999px;
   background: transparent;
   white-space: nowrap;
 }
@@ -191,7 +191,7 @@ html, body {
   font-size: 12px;
   font-weight: 550;
   padding: 7px 10px;
-  border-radius: 9px;
+  border-radius: 999px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -211,7 +211,7 @@ html, body {
   width: 32px;
   height: 32px;
   flex: none;
-  border-radius: 10px;
+  border-radius: 999px;
   border: none;
   background: transparent;
   color: var(--text);
@@ -235,7 +235,7 @@ html, body {
 :root[data-theme="dark"] .nav-btn.active { background: rgba(255,255,255,.16); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), inset 0 0 0 .5px rgba(255,255,255,.12); }
 @media (max-width: 680px) {
   .app-shell { padding: 10px 10px 88px; }
-  .top-bar { top: 8px; gap: 4px; padding: 4px 5px; }
+  .top-bar { top: 8px; gap: 4px; padding: 4px 6px; }
   .nav-btn { font-size: 11px; padding: 7px 6px; }
   .badge { font-size: 9px; padding: 1px 4px; }
   .top-actions { gap: 0; }
@@ -742,3 +742,13 @@ html, body {
 .face-crop { position:relative; width:100px; height:100px; flex:none; overflow:hidden; border-radius:12px; background:var(--surface-muted); }
 .face-crop img { position:absolute; max-width:none; object-fit:fill; }
 #review-status { min-height:1.2em; margin-top:5px; }
+
+/* Photo details: a quiet sheet with tap-to-tag name chips. */
+.lightbox-sidebar { border-radius: 28px; padding: 22px; gap: 22px; }
+.lightbox-sidebar h3 { font-size: 15px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; letter-spacing: -.01em; }
+.lightbox-section-title { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.chip-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { border: 1px solid var(--border); background: transparent; color: var(--text); font: inherit; font-size: 13px; font-weight: 500; padding: 7px 13px; border-radius: 999px; cursor: pointer; transition: background .15s, color .15s, border-color .15s; }
+.chip:hover { background: var(--surface-muted); }
+.chip.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.chip-add { color: var(--text-muted); border-style: dashed; }

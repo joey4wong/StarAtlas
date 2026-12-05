@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>StarAtlas · Private photo library</title>
-  <link rel="stylesheet" href="./styles.css?v=11" />
+  <link rel="stylesheet" href="./styles.css?v=12" />
 </head>
 <body>
   <!-- Access Code Lock Screen -->
@@ -111,30 +111,20 @@
         <video id="lightbox-video" class="hidden" controls playsinline preload="metadata"></video>
       </div>
       <aside class="lightbox-sidebar glass-panel">
-        <h3 id="lightbox-title">Media details</h3>
-        <div id="lightbox-meta" class="lightbox-meta"></div>
-
+        <div>
+          <h3 id="lightbox-title">Media details</h3>
+          <div id="lightbox-meta" class="lightbox-meta"></div>
+        </div>
         <div class="lightbox-section">
-          <div class="lightbox-section-title">People in this item</div>
-          <div id="lightbox-people" class="lightbox-people"></div>
+          <div class="lightbox-section-title">Who is in this photo</div>
+          <div id="classify-chips" class="chip-grid" role="group" aria-label="Choose people"></div>
         </div>
-
-        <div class="lightbox-section">
-          <div class="lightbox-section-title">Organize this item (this browser only)</div>
-          <div class="classify-controls">
-            <select id="classify-select"></select>
-            <button id="classify-assign-btn" class="btn-primary">Assign</button>
-          </div>
-        </div>
-
-        <div class="lightbox-actions">
-          <a id="download-original-btn" class="btn-secondary" target="_blank" rel="noopener">View original</a>
-        </div>
+        <div id="lightbox-people" class="hidden"></div>
       </aside>
     </div>
   </div>
 
-  <script src="./app.js?v=14"></script>
+  <script src="./app.js?v=15"></script>
   <script src="./glass.js?v=1"></script>
 </body>
 </html>

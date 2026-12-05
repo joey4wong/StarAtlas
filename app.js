@@ -437,10 +437,12 @@ function renderReview() {
 }
 
 function populateClassifySelect() {
-  const sel = $('#classify-select');
-  sel.innerHTML =
-    personOptions() +
-    '<option value="__new__">+ Add person to gallery only…</option>';
+  const photo = state.photos.find((p) => p.id === state.activeLightboxPhotoId);
+  const box = $('#classify-chips');
+  if (!photo) return;
+  box.innerHTML = state.people
+    .map((p) => `<button type="button" class="chip${photo.people.includes(p.id) ? ' on' : ''}" data-person-id="${escapeHTML(p.id)}" aria-pressed="${photo.people.includes(p.id)}">${escapeHTML(p.name)}</button>`)
+    .join('') + '<button type="button" class="chip chip-add" data-person-id="__new__">+ New person</button>';
 }
 
 function renderLightboxPeople(photo) {
@@ -483,7 +485,6 @@ function openLightbox(photoId) {
 
   $('#lightbox-title').textContent = photo.name;
   $('#lightbox-meta').textContent = `Added: ${photo.addedAt || 'Unknown'}`;
-  $('#download-original-btn').href = photo.originalUrl || photo.thumb;
 
   renderLightboxPeople(photo);
   populateClassifySelect();
@@ -559,13 +560,12 @@ function bindEvents() {
     renderPeople();
   });
 
-  $('#classify-assign-btn').addEventListener('click', () => {
+  $('#classify-chips').addEventListener('click', (e) => {
+    const chip = e.target.closest('.chip');
     const photo = state.photos.find((p) => p.id === state.activeLightboxPhotoId);
-    if (!photo) return;
-    const sel = $('#classify-select');
-    let targetId = sel.value;
+    if (!chip || !photo) return;
     const overrides = getOverrides();
-
+    let targetId = chip.dataset.personId;
     if (targetId === '__new__') {
       const name = prompt('Enter the person’s name:');
       if (!name || !name.trim()) return;
@@ -573,17 +573,14 @@ function bindEvents() {
       const newPerson = { id: targetId, name: name.trim(), coverPhotoId: photo.id };
       overrides.addedPeople.push(newPerson);
       state.people.push(newPerson);
-      populateClassifySelect();
-      sel.value = targetId;
     }
-
-    if (!photo.people.includes(targetId)) {
-      photo.people.push(targetId);
-    }
+    // Tap a name to tag the photo; tap again to remove the tag.
+    const at = photo.people.indexOf(targetId);
+    if (at >= 0) photo.people.splice(at, 1); else photo.people.push(targetId);
     overrides.photoPeople = overrides.photoPeople || {};
     overrides.photoPeople[photo.id] = [...photo.people];
     saveLocalJSON(STORAGE_KEYS.overrides, overrides);
-
+    populateClassifySelect();
     renderLightboxPeople(photo);
     renderGrid(false);
     renderPeople();
