@@ -4,7 +4,20 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>StarAtlas · Private photo library</title>
-  <link rel="stylesheet" href="./styles.css?v=13" />
+  <script>
+  // Automatic theme: the OS dark setting always wins; otherwise light 06:00-18:00 local, dark at night.
+  (function () {
+    var root = document.documentElement, mq = matchMedia('(prefers-color-scheme: dark)');
+    function apply() {
+      var hour = new Date().getHours();
+      root.setAttribute('data-theme', mq.matches || hour < 6 || hour >= 18 ? 'dark' : 'light');
+    }
+    apply();
+    setInterval(apply, 60000);
+    mq.addEventListener('change', apply);
+  })();
+  </script>
+  <link rel="stylesheet" href="./styles.css?v=14" />
 </head>
 <body>
   <!-- Access Code Lock Screen -->
@@ -32,21 +45,23 @@
     <!-- Floating Glass Header -->
     <header class="top-bar glass-panel">
 
-      <div class="top-actions">
-        <button id="theme-toggle" class="icon-btn" title="Switch theme" aria-label="Switch theme">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-            <circle cx="12" cy="12" r="4"></circle>
-            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
-          </svg>
-        </button>
-        <button id="sync-btn" class="icon-btn" title="Refresh OneDrive" aria-label="Refresh library">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-            <path d="M21 12a9 9 0 1 1-2.64-6.36"></path>
-            <polyline points="21 3 21 9 15 9"></polyline>
-          </svg>
-        </button>
-      </div>
+      <button id="people-btn" class="icon-btn avatar-btn" title="Browse by person" aria-label="Browse by person" aria-haspopup="dialog" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <circle cx="12" cy="9" r="3.6"></circle>
+          <path d="M4.8 20c.9-3.7 3.6-5.6 7.2-5.6s6.3 1.9 7.2 5.6"></path>
+        </svg>
+      </button>
     </header>
+
+    <div id="people-panel" class="people-panel glass-panel hidden" role="dialog" aria-label="Browse by person">
+      <div id="people-grid" class="people-grid"></div>
+      <p id="people-empty" class="people-empty hidden">No named people yet. Once files are named like <b>Name_001.jpg</b>, they appear here.</p>
+    </div>
+
+    <div id="filter-bar" class="filter-bar hidden">
+      <div class="filter-chip"><span id="filter-label"></span><button id="clear-filter-btn" class="chip-close" aria-label="Show everyone">×</button></div>
+      <span id="result-count" class="result-count"></span>
+    </div>
 
     <!-- View 1: Grid (Compact dense masonry wall + infinite scroll) -->
     <main id="view-grid" class="view-section">
@@ -74,7 +89,7 @@
     </div>
   </div>
 
-  <script src="./app.js?v=17"></script>
+  <script src="./app.js?v=18"></script>
   <script src="./glass.js?v=1"></script>
 </body>
 </html>

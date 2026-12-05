@@ -1,5 +1,4 @@
 const STORAGE_KEYS = {
-  theme: 'staratlas:theme',
   sessionKey: 'staratlas:unlocked_link'
 };
 
@@ -9,7 +8,19 @@ const MEDIA_EXT_RE = /\.(jpe?g|png|webp|gif|heic|avif|mp4|mov|webm|m4v)$/i;
 const VIDEO_EXT_RE = /\.(mp4|mov|webm|m4v)$/i;
 const PAGE_SIZE = 120;
 
-const state = { renderLimit: PAGE_SIZE, photos: [], activeId: null };
+const state = { renderLimit: PAGE_SIZE, photos: [], activeId: null, person: null };
+// Names that look like "Name_001" but are camera or app prefixes, not people.
+const NOT_PEOPLE = new Set(['img', 'dsc', 'pxl', 'vid', 'mov', 'image', 'photo', 'screenshot', 'snapchat', 'wa', 'fb', 'file', 'untitled', 'download']);
+
+// "Kendall_Jenner_012.jpg" -> "Kendall Jenner". Anything else belongs to nobody.
+function personFromName(name) {
+  const stem = String(name || '').replace(/\.[^.]+$/, '').replace(/ \(\d+\)$/, '');
+  const m = stem.match(/^([A-Za-z\u00C0-\u024F]+(?:_[A-Za-z\u00C0-\u024F]+)*)[_-](\d{1,5})$/);
+  if (!m || NOT_PEOPLE.has(m[1].split('_')[0].toLowerCase())) return null;
+  return m[1].replace(/_/g, ' ');
+}
+
+const visiblePhotos = () => (state.person ? state.photos.filter((p) => p.person === state.person) : state.photos);
 
 const $ = (sel) => document.querySelector(sel);
 const escapeHTML = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -97,6 +108,7 @@ function mapOneDriveItems(items) {
       name: item.name,
       isVideo: VIDEO_EXT_RE.test(item.name || '') || item.file?.mimeType?.startsWith('video/'),
       addedAt: (item.createdDateTime || '').slice(0, 10),
+      person: personFromName(item.name),
       thumb: t?.large?.url || t?.medium?.url || '',
       originalUrl: item['@content.downloadUrl']
     };
@@ -142,8 +154,10 @@ async function loadGallery(shareUrl) {
       state.photos = mapOneDriveItems(itemsSoFar);
       renderGrid(!firstBatch);
       firstBatch = false;
+      if (!$('#people-panel').classList.contains('hidden')) renderPeoplePanel();
     });
     $('#grid-empty').classList.toggle('hidden', state.photos.length > 0);
+    renderPeoplePanel();
   } catch (err) {
     $('#photo-grid').innerHTML = `<div class="empty-state"><p>OneDrive load failed: ${escapeHTML(err.message)}</p></div>`;
   }
@@ -166,7 +180,7 @@ function createPhotoCard(photo) {
 
 function renderGrid(appendOnly = false) {
   const grid = $('#photo-grid');
-  const visible = state.photos.slice(0, state.renderLimit);
+  const visible = visiblePhotos().slice(0, state.renderLimit);
   if (!appendOnly) grid.innerHTML = '';
   const have = grid.querySelectorAll('.photo-card').length;
   visible.slice(have).forEach((p) => grid.appendChild(createPhotoCard(p)));
@@ -203,26 +217,77 @@ function closeLightbox() {
   state.activeId = null;
 }
 
+function peopleSummary() {
+  const people = new Map();
+  for (const p of state.photos) {
+    if (!p.person) continue;
+    const entry = people.get(p.person) || { name: p.person, count: 0, avatar: '' };
+    entry.count++;
+    if (!entry.avatar && p.thumb && !p.isVideo) entry.avatar = p.thumb;
+    people.set(p.person, entry);
+  }
+  return [...people.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+}
+
+function renderPeoplePanel() {
+  const people = peopleSummary();
+  $('#people-empty').classList.toggle('hidden', people.length > 0);
+  const tile = (key, label, count, avatar) => `<button class="person-tile${state.person === key ? ' on' : ''}" data-person="${escapeHTML(key || '')}">
+      <span class="person-avatar">${avatar ? `<img src="${escapeHTML(avatar)}" alt="" loading="lazy" />` : `<span>${escapeHTML(label[0])}</span>`}</span>
+      <span class="person-name">${escapeHTML(label)}</span><span class="person-count">${count}</span></button>`;
+  $('#people-grid').innerHTML = people.length
+    ? tile(null, 'Everyone', state.photos.length, '') + people.map((p) => tile(p.name, p.name, p.count, p.avatar)).join('')
+    : '';
+}
+
+function togglePeoplePanel(open) {
+  const panel = $('#people-panel');
+  const show = open ?? panel.classList.contains('hidden');
+  if (show) renderPeoplePanel();
+  panel.classList.toggle('hidden', !show);
+  $('#people-btn').setAttribute('aria-expanded', String(show));
+}
+
+function selectPerson(name) {
+  state.person = name;
+  state.renderLimit = PAGE_SIZE;
+  const bar = $('#filter-bar');
+  bar.classList.toggle('hidden', !name);
+  if (name) {
+    $('#filter-label').textContent = name;
+    $('#result-count').textContent = `${visiblePhotos().length} items`;
+  }
+  renderGrid(false);
+  togglePeoplePanel(false);
+  scrollTo({ top: 0 });
+}
+
 function setupInfiniteScroll() {
   const sentinel = $('#scroll-sentinel');
   if (!sentinel) return;
   new IntersectionObserver((entries) => {
-    if (!entries[0]?.isIntersecting || state.renderLimit >= state.photos.length) return;
+    if (!entries[0]?.isIntersecting || state.renderLimit >= visiblePhotos().length) return;
     state.renderLimit += PAGE_SIZE;
     renderGrid(true);
   }, { rootMargin: '600px' }).observe(sentinel);
 }
 
 function bindEvents() {
-  $('#theme-toggle').addEventListener('click', () => {
-    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-    document.documentElement.setAttribute('data-theme', next);
-    saveLocalJSON(STORAGE_KEYS.theme, next);
+  $('#people-btn').addEventListener('click', (e) => { e.stopPropagation(); togglePeoplePanel(); });
+  $('#people-grid').addEventListener('click', (e) => {
+    const tile = e.target.closest('.person-tile');
+    if (tile) selectPerson(tile.dataset.person || null);
   });
-  $('#sync-btn').addEventListener('click', () => tryLoadData());
+  $('#clear-filter-btn').addEventListener('click', () => selectPerson(null));
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('#people-panel') && !e.target.closest('#people-btn')) togglePeoplePanel(false);
+  });
   $('#lightbox-close').addEventListener('click', closeLightbox);
   $('#lightbox').addEventListener('click', (e) => { if (e.target === $('#lightbox')) closeLightbox(); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.activeId) closeLightbox(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (state.activeId) closeLightbox(); else togglePeoplePanel(false);
+  });
 }
 
 (function boot() {
