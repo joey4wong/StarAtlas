@@ -3,11 +3,5 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "scripts": {
-    "index": "node scripts/index-faces.mjs"
-  },
-  "dependencies": {
-    "@tensorflow/tfjs-node": "^4.22.0",
-    "@vladmandic/human": "^3.3.6"
-  }
+  "scripts": {}
 }

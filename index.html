@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>StarAtlas · Private photo library</title>
-  <link rel="stylesheet" href="./styles.css?v=12" />
+  <link rel="stylesheet" href="./styles.css?v=13" />
 </head>
 <body>
   <!-- Access Code Lock Screen -->
@@ -31,11 +31,6 @@
   <div id="app" class="app-shell">
     <!-- Floating Glass Header -->
     <header class="top-bar glass-panel">
-      <nav class="main-nav" aria-label="Library views">
-        <button class="nav-btn active" data-view="grid">Gallery</button>
-        <button class="nav-btn" data-view="people">People</button>
-        <button class="nav-btn" data-view="review">Review</button>
-      </nav>
 
       <div class="top-actions">
         <button id="theme-toggle" class="icon-btn" title="Switch theme" aria-label="Switch theme">
@@ -53,17 +48,8 @@
       </div>
     </header>
 
-    <!-- Active Filter Bar -->
-    <div id="filter-bar" class="filter-bar hidden">
-      <div class="filter-chip">
-        <span id="filter-label"></span>
-        <button id="clear-filter-btn" class="chip-close" aria-label="Clear filter">×</button>
-      </div>
-      <span id="result-count" class="result-count"></span>
-    </div>
-
     <!-- View 1: Grid (Compact dense masonry wall + infinite scroll) -->
-    <main id="view-grid" class="view-section active">
+    <main id="view-grid" class="view-section">
       <div id="photo-grid" class="photo-grid"></div>
       <div id="grid-empty" class="empty-state hidden">
         <p>No photos or videos to display.</p>
@@ -71,35 +57,9 @@
       <div id="scroll-sentinel" class="scroll-sentinel"></div>
     </main>
 
-    <!-- View 2: People -->
-    <main id="view-people" class="view-section hidden">
-      <div class="section-header">
-        <div>
-          <h2>People</h2>
-          <p class="section-sub">Select a person to view their photos and videos.</p>
-        </div>
-        <button id="add-star-btn" class="btn-secondary">+ Add person</button>
       </div>
-      <div id="people-grid" class="people-grid"></div>
-    </main>
 
-    <!-- View 3: Pending Review -->
-    <main id="view-review" class="view-section hidden">
-      <div class="section-header">
-        <div>
-          <h2>Review faces</h2>
-          <p class="section-sub">Label each face, not the whole photo. Your saved examples teach future cloud matching.</p>
-          <p id="review-status" class="section-sub" role="status"></p>
-        </div>
-      </div>
-      <div id="review-list" class="review-list"></div>
-      <div id="review-empty" class="empty-state hidden">
-        <p>No faces to review.</p>
-      </div>
-    </main>
-  </div>
-
-  <!-- Lightbox Modal (Photo + Video + Star Classification) -->
+  <!-- Lightbox Modal (Photo + Video + Details) -->
   <div id="lightbox" class="lightbox hidden" role="dialog" aria-modal="true" aria-label="Media details">
     <button id="lightbox-close" class="lightbox-close glass-panel" aria-label="Close">×</button>
     <div class="lightbox-body">
@@ -108,20 +68,13 @@
         <video id="lightbox-video" class="hidden" controls playsinline preload="metadata"></video>
       </div>
       <aside class="lightbox-sidebar glass-panel">
-        <div>
-          <h3 id="lightbox-title">Media details</h3>
-          <div id="lightbox-meta" class="lightbox-meta"></div>
-        </div>
-        <div class="lightbox-section">
-          <div class="lightbox-section-title">Who is in this photo</div>
-          <div id="classify-chips" class="chip-grid" role="group" aria-label="Choose people"></div>
-        </div>
-        <div id="lightbox-people" class="hidden"></div>
+        <h3 id="lightbox-title">Media details</h3>
+        <div id="lightbox-meta" class="lightbox-meta"></div>
       </aside>
     </div>
   </div>
 
-  <script src="./app.js?v=16"></script>
+  <script src="./app.js?v=17"></script>
   <script src="./glass.js?v=1"></script>
 </body>
 </html>
