@@ -291,8 +291,6 @@ function bindEvents() {
 }
 
 (function boot() {
-  const savedTheme = loadLocalJSON(STORAGE_KEYS.theme, null);
-  if (savedTheme) document.documentElement.setAttribute('data-theme', savedTheme);
   bindEvents();
   setupInfiniteScroll();
   tryLoadData();
